@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline Board</title>
+<!--
+  Motion follows the usual references: Radix hover cards (fade + 6px slide, cubic-bezier(0.16, 1, 0.3, 1)),
+  Floating UI's safePolygon (a triangle between the pointer and the card that keeps it open while you travel to it),
+  and Emil Kowalski's rules (transform/opacity only, under ~300ms, interruptible, honour prefers-reduced-motion).
+  Clicking a cell opens a pinned side drawer, so reading details never depends on steady hovering.
+-->
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --panel-2: #f8f9fb; --text: #111827; --muted: #6b7280; --faint: #9ca3af;
+    --line: #e5e7eb; --line-strong: #d1d5db; --hover: #f3f4f6; --ring: #2563eb55;
+    --success: #16a34a; --failed: #dc2626; --running: #2563eb; --pending: #d97706; --manual: #7c3aed; --idle: #a3a9b5;
+    --success-bg: #dcfce7; --failed-bg: #fee2e2; --running-bg: #dbeafe; --pending-bg: #fef3c7; --manual-bg: #ede9fe; --idle-bg: #f1f5f9;
+    --warn-bg: #fef3c7; --warn: #92400e;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .10);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1016; --panel: #151922; --panel-2: #11151c; --text: #e7eaf0; --muted: #9aa3b2; --faint: #6b7385;
+      --line: #232a36; --line-strong: #2f3846; --hover: #1b2130; --ring: #60a5fa66;
+      --success: #22c55e; --failed: #f87171; --running: #60a5fa; --pending: #fbbf24; --manual: #a78bfa; --idle: #6b7385;
+      --success-bg: #0f2a1a; --failed-bg: #3a1414; --running-bg: #10233f; --pending-bg: #33260b; --manual-bg: #251a40; --idle-bg: #1a202b;
+      --warn-bg: #33260b; --warn: #fcd34d;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 18px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .scope { color: var(--muted); }
+  .live { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border-radius: 999px; background: var(--panel);
+          border: 1px solid var(--line); color: var(--muted); font-size: 12px; margin-left: auto; }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .live.on i { animation: breathe 2s ease-in-out infinite; }
+  .live.off i { background: var(--idle); }
+  .live.err { color: var(--failed); border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
+  .live.err i { background: var(--failed); }
+
+  /* Toolbar */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; margin-bottom: 16px;
+             background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .search { position: relative; flex: 1 1 200px; max-width: 280px; }
+  .search svg { position: absolute; left: 9px; top: 50%; translate: 0 -50%; color: var(--faint); pointer-events: none; }
+  .search input[type=search] { width: 100%; padding-left: 30px; } /* must outrank the generic input rule below */
+  :where(input[type=search], select) { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+         border-radius: 8px; padding: 6px 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input[type=search]:focus, select:focus { border-color: var(--running); box-shadow: 0 0 0 3px var(--ring); }
+  .field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line);
+            background: var(--panel-2); color: var(--muted); cursor: pointer; user-select: none; transition: background .15s, color .15s, border-color .15s; }
+  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+  .toggle:has(input:checked) { background: var(--failed-bg); color: var(--failed); border-color: color-mix(in srgb, var(--failed) 35%, var(--line)); }
+  .toggle:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--ring); }
+  .note { color: var(--failed); font-size: 12px; }
+
+  /* Sections */
+  section { margin-bottom: 18px; }
+  h2 { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+       color: var(--muted); margin: 0 0 8px 2px; }
+  .count { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px;
+           background: var(--panel); border: 1px solid var(--line); color: var(--text); font-size: 11px; letter-spacing: 0; }
+
+  /* Running cards */
+  .running { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .run { display: block; text-decoration: none; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+         transition: transform .2s var(--ease-out), box-shadow .2s var(--ease-out), border-color .2s; animation: rise .35s var(--ease-out) both; }
+  .run:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--line-strong); }
+  .run b { display: block; font-weight: 600; }
+  .run .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .run .stages { margin-top: 8px; }
+  .empty-note { padding: 14px; border-radius: 12px; border: 1px dashed var(--line-strong); color: var(--muted); background: var(--panel); }
+
+  /* Board */
+  .board-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th { position: sticky; top: 0; z-index: 1; background: var(--panel); text-align: left; font-size: 11px; font-weight: 600;
+       text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background-color .15s; }
+  tbody tr:hover { background: var(--hover); }
+  td.svc { padding: 10px 12px; white-space: nowrap; }
+  td.svc a { font-weight: 600; text-decoration: none; }
+  td.svc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  td.none { color: var(--line-strong); padding: 10px 12px; }
+  tr.grp td { padding: 14px 12px 6px; background: var(--panel-2); font-size: 11px; font-weight: 650; text-transform: uppercase;
+              letter-spacing: .07em; color: var(--muted); }
+  tbody tr.grp:hover { background: none; }
+  tbody + tbody tr.grp td { border-top: 1px solid var(--line); }
+  .err-text { color: var(--failed); font-size: 12px; font-weight: 400; }
+
+  .cell { display: block; min-width: 150px; padding: 6px 8px; border-radius: 9px; cursor: pointer; outline: none;
+          border: 1px solid transparent; transition: background-color .15s, border-color .15s, opacity .2s; }
+  .cell:hover, .cell.active { background: var(--panel); border-color: var(--line-strong); }
+  .cell:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+  .cell.stale { opacity: .42; }
+  .cell.stale:hover, .cell.stale.active { opacity: 1; }
+  .cell.flash { animation: flash 1.6s var(--ease-out); }
+  .row1 { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .ver { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-decoration: none; }
+  .ver:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .behind { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn);
+            font-size: 11px; font-weight: 600; }
+  .detail { margin-top: 6px; }
+  body.compact .detail { display: none; }
+
+  /* Status pill + stage bar */
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 600;
+          background: var(--idle-bg); color: var(--muted); white-space: nowrap; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .s-success.pill { background: var(--success-bg); color: var(--success); }
+  .s-failed.pill { background: var(--failed-bg); color: var(--failed); }
+  .s-running.pill { background: var(--running-bg); color: var(--running); }
+  .s-running.pill i { animation: breathe 1.2s ease-in-out infinite; }
+  .s-pending.pill, .s-created.pill, .s-preparing.pill, .s-waiting_for_resource.pill, .s-scheduled.pill { background: var(--pending-bg); color: var(--pending); }
+  .s-manual.pill { background: var(--manual-bg); color: var(--manual); }
+  .stages { display: flex; gap: 3px; margin-top: 6px; }
+  .stages i { flex: 1 1 0; max-width: 34px; height: 4px; border-radius: 2px; background: var(--idle); opacity: .55; }
+  .stages i.s-success { background: var(--success); opacity: 1; }
+  .stages i.s-failed { background: var(--failed); opacity: 1; }
+  .stages i.s-running { background: linear-gradient(90deg, var(--running) 0 40%, color-mix(in srgb, var(--running) 35%, transparent) 50%, var(--running) 60% 100%);
+                        background-size: 250% 100%; opacity: 1; animation: shimmer 1.2s linear infinite; }
+  .stages i.s-pending, .stages i.s-created, .stages i.s-preparing, .stages i.s-waiting_for_resource { background: var(--pending); opacity: .8; }
+  .stages i.s-manual { background: var(--manual); opacity: .8; }
+
+  /* Job list (detail view, hover card, drawer) */
+  .info { color: var(--muted); font-size: 12px; }
+  .info a { text-decoration: none; }
+  .info a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .jobs { display: grid; gap: 2px; margin-top: 6px; }
+  .job { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; padding: 3px 6px; margin: 0 -6px;
+         border-radius: 6px; text-decoration: none; font-size: 12px; transition: background-color .12s; }
+  .job:hover { background: var(--hover); }
+  .job i { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+  .job.s-success i { background: var(--success); }
+  .job.s-failed i { background: var(--failed); }
+  .job.s-failed { color: var(--failed); font-weight: 600; }
+  .job.s-running i { background: var(--running); animation: breathe 1.2s ease-in-out infinite; }
+  .job.s-pending i, .job.s-created i, .job.s-preparing i { background: var(--pending); }
+  .job.s-manual i { background: var(--manual); }
+  .job small { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .job .name { color: var(--faint); font-weight: 400; margin-left: 6px; }
+
+  /* Hover card */
+  #card { position: fixed; z-index: 20; min-width: 240px; max-width: 340px; padding: 10px 12px; border-radius: 12px;
+          background: var(--panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow);
+          opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(6px) scale(.98);
+          transition: opacity .16s var(--ease-out), transform .2s var(--ease-out), visibility 0s linear .2s; }
+  #card[data-side="top"] { transform: translateY(-6px) scale(.98); transform-origin: bottom left; }
+  #card[data-side="bottom"] { transform-origin: top left; }
+  #card.open { opacity: 1; visibility: visible; pointer-events: auto; transform: none;
+               transition: opacity .16s var(--ease-out), transform .2s var(--ease-out), top .22s var(--ease-out), left .22s var(--ease-out); }
+  #card .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  #card .head b { font-weight: 600; }
+  #card .hint { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; }
+
+  /* Drawer */
+  #scrim { position: fixed; inset: 0; z-index: 30; background: rgba(15, 18, 25, .28); opacity: 0; pointer-events: none;
+           transition: opacity .25s var(--ease-out); }
+  #drawer { position: fixed; z-index: 31; top: 0; right: 0; height: 100%; width: min(420px, 100vw); background: var(--panel);
+            border-left: 1px solid var(--line); box-shadow: var(--shadow); transform: translateX(100%);
+            transition: transform .32s var(--ease-out); display: flex; flex-direction: column; }
+  body.drawer-open #scrim { opacity: 1; pointer-events: auto; }
+  body.drawer-open #drawer { transform: none; }
+  #drawer header { margin: 0; padding: 16px 18px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  #drawer header div { flex: 1; min-width: 0; }
+  #drawer h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  #drawer .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+  #drawer .x:hover { background: var(--hover); color: var(--text); }
+  #drawer .body { padding: 14px 18px; overflow: auto; }
+  dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; margin: 12px 0 16px; font-size: 12px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line-strong);
+         background: var(--panel-2); text-decoration: none; font-weight: 600; transition: background .15s, border-color .15s; }
+  .btn:hover { background: var(--hover); border-color: var(--faint); }
+  #drawer .jobs { gap: 4px; }
+  #drawer .job { padding: 7px 8px; margin: 0; border: 1px solid var(--line); font-size: 13px; }
+
+  .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line);
+              background: var(--panel); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .3s var(--ease-out); }
+  .icon-btn:hover { background: var(--hover); color: var(--text); }
+  .icon-btn:hover svg { transform: rotate(45deg); transition: transform .4s var(--ease-out); }
+  .icon-btn svg { transition: transform .4s var(--ease-out); }
+  .btn.primary { background: var(--running); border-color: var(--running); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); background: var(--running); }
+  .btn.danger { color: var(--failed); }
+  .btn.ghost { background: transparent; }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+  button.btn { font: inherit; cursor: pointer; }
+
+  /* Settings dialog */
+  #settings { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
+              background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+  #settings[open] { animation: pop .22s var(--ease-out); }
+  #settings::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
+  #settings form { padding: 18px 20px 20px; }
+  .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .s-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+  #settings .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  #settings .x:hover { background: var(--hover); color: var(--text); }
+  .s-status { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; margin-bottom: 14px; }
+  .s-status b { font-weight: 600; }
+  .s-status.ok { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
+  .s-status.bad { border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
+  .s-label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .s-row { display: flex; gap: 6px; }
+  .s-row input { flex: 1; font: inherit; font-family: ui-monospace, Consolas, monospace; color: var(--text); background: var(--panel-2);
+                 border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .s-row input:focus { border-color: var(--running); box-shadow: 0 0 0 3px var(--ring); }
+  .s-help { color: var(--muted); font-size: 12px; margin: 8px 0 12px; }
+  .s-help a { color: var(--running); }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
+  .s-msg:empty { display: none; }
+  .s-msg { padding: 10px 12px; border-radius: 10px; font-size: 12px; margin-bottom: 12px; animation: rise .25s var(--ease-out); }
+  .s-msg.bad { background: var(--failed-bg); color: var(--failed); }
+  .s-msg.good { background: var(--success-bg); color: var(--success); }
+  .s-msg.warn { background: var(--warn-bg); color: var(--warn); }
+  .s-msg ul { margin: 6px 0 0; padding-left: 18px; }
+  .s-actions { display: flex; gap: 8px; align-items: center; }
+  .s-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
+  .s-hint { font-weight: 400; color: var(--faint); }
+  #settings { max-height: calc(100vh - 32px); }
+  .s-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .s-section h4 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
+  .s-section .s-help { margin: 2px 0 10px; }
+  .s-section .s-msg { margin: 10px 0 0; }
+  .s-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .s-row input[type=text] { font-family: inherit; }
+  .s-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+  .s-list li { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; border: 1px solid var(--line); border-radius: 9px;
+               background: var(--panel-2); animation: rise .25s var(--ease-out); }
+  .s-list li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .kind { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 4px;
+          background: var(--running-bg); color: var(--running); }
+  .kind.project { background: var(--manual-bg); color: var(--manual); }
+  .rm { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+  .rm:hover { background: var(--failed-bg); color: var(--failed); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chips:empty::before { content: 'Nothing hidden.'; color: var(--faint); font-size: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; border: 1px solid var(--line);
+          background: var(--panel-2); font-size: 12px; font-family: ui-monospace, Consolas, monospace; animation: rise .25s var(--ease-out); }
+  .chip .rm { font-size: 14px; padding: 0 5px; border-radius: 999px; }
+
+  /* Collapsible groups */
+  tr.grp td { cursor: pointer; user-select: none; }
+  tr.grp td:hover { color: var(--text); }
+  .chev { display: inline-block; width: 12px; margin-right: 4px; transition: transform .2s var(--ease-out); }
+  tbody.collapsed .chev { transform: rotate(-90deg); }
+  tbody.collapsed tr:not(.grp) { display: none; }
+  .grp-sum { margin-left: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .grp-sum .bad { color: var(--failed); }
+  .grp-sum .act { color: var(--running); }
+
+  /* Toasts */
+  #toasts { position: fixed; z-index: 40; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); }
+  .toast { padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow);
+           font-size: 13px; animation: toastIn .3s var(--ease-out); transition: opacity .2s, transform .2s var(--ease-out); }
+  .toast.bad { border-left: 3px solid var(--failed); }
+  .toast.good { border-left: 3px solid var(--success); }
+  .toast.warn { border-left: 3px solid var(--pending); }
+  .toast.out { opacity: 0; transform: translateY(6px); }
+
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+  @keyframes breathe { 50% { opacity: .35; } }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes flash { 0% { background: color-mix(in srgb, var(--running) 22%, transparent); } 100% { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  @media (max-width: 640px) { .live { margin-left: 0; } .search { max-width: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pipeline Board</h1>
+    <span class="scope" id="scope"></span>
+    <span class="live" id="live"><i></i><span id="at">connecting…</span></span>
+    <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <div class="toolbar">
+    <label class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="q" placeholder="Search service…" aria-label="Search service">
+    </label>
+    <label class="toggle"><input type="checkbox" id="failedOnly"> Failed only</label>
+    <label class="field">Sort
+      <select id="sort">
+        <option value="name">Name (A→Z)</option>
+        <option value="latest">Latest activity</option>
+        <option value="failed">Failed first</option>
+        <option value="behind">Behind first</option>
+      </select>
+    </label>
+    <label class="field">Group
+      <select id="group">
+        <option value="type">By type</option>
+        <option value="none">None</option>
+      </select>
+    </label>
+    <label class="field">View
+      <select id="view">
+        <option value="compact">Compact</option>
+        <option value="detailed">Detailed</option>
+      </select>
+    </label>
+    <label class="field">Refresh
+      <select id="every">
+        <option value="10">10s</option>
+        <option value="30">30s</option>
+        <option value="60">1m</option>
+        <option value="300">5m</option>
+        <option value="0">Off</option>
+      </select>
+    </label>
+    <label class="field">Dim older than
+      <select id="dim">
+        <option value="3">3 days</option>
+        <option value="7">7 days</option>
+        <option value="14">14 days</option>
+        <option value="0">Off</option>
+      </select>
+    </label>
+    <label class="field">Notify
+      <select id="notify">
+        <option value="off">Off</option>
+        <option value="mine">My pipelines</option>
+        <option value="all">Everyone</option>
+      </select>
+    </label>
+    <span class="note" id="notifyNote"></span>
+  </div>
+
+  <section>
+    <h2>Running now <span class="count" id="nrun">0</span></h2>
+    <div id="running"></div>
+  </section>
+
+  <section>
+    <h2>Latest pipeline per environment <span class="count" id="nrows">0</span></h2>
+    <div class="board-wrap"><table id="board"></table></div>
+  </section>
+</div>
+
+<dialog id="settings" aria-labelledby="sTitle">
+  <form method="dialog" id="sForm">
+    <div class="s-head">
+      <h3 id="sTitle">Settings</h3>
+      <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
+    </div>
+    <div class="s-section first">
+      <h4>GitLab &amp; environments</h4>
+      <label class="s-label" for="gUrl">GitLab address</label>
+      <div class="s-row"><input type="text" id="gUrl" spellcheck="false" placeholder="https://gitlab.example.com"></div>
+      <label class="s-label" for="gEnvs" style="margin-top:10px">Environment columns <span class="s-hint">— tag prefixes, in promotion order</span></label>
+      <div class="s-row"><input type="text" id="gEnvs" spellcheck="false" placeholder="staging, prod"></div>
+      <p class="s-help">A tag <code>staging-1.4.2</code> shows up as version 1.4.2 in the <b>staging</b> column. A column whose version is
+        older than the one before it is flagged as behind.</p>
+      <label class="s-label" for="gDev">DEV deploy job <span class="s-hint">— leave empty to hide the DEV column</span></label>
+      <div class="s-row"><input type="text" id="gDev" spellcheck="false" placeholder="deploy_dev">
+        <button type="button" class="btn" id="gSave">Save</button></div>
+      <div class="s-msg" id="gMsg" role="alert"></div>
+    </div>
+
+    <div class="s-section">
+    <h4>Token</h4>
+    <div class="s-status" id="sStatus">Checking…</div>
+    <label class="s-label" for="sToken">GitLab personal access token</label>
+    <div class="s-row">
+      <input type="password" id="sToken" autocomplete="off" spellcheck="false" placeholder="glpat-…">
+      <button type="button" class="btn ghost" id="sShow" aria-label="Show token">Show</button>
+    </div>
+    <p class="s-help">Needs the <code>read_api</code> scope (add <code>read_user</code> for "My pipelines" notifications).
+      <a id="sCreate" target="_blank">Create a token on GitLab ↗</a><br>
+      The token is saved only on this computer and is never shown again in this page.</p>
+    <div class="s-msg" id="sMsg" role="alert"></div>
+    <div class="s-actions">
+      <button type="button" class="btn danger" id="sRemove">Remove saved token</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn primary" id="sSave">Check &amp; save</button>
+    </div>
+    </div>
+
+    <div class="s-section">
+      <h4>Repositories</h4>
+      <p class="s-help">A group brings in every repo inside it (subgroups too). Paste a path or a GitLab URL.</p>
+      <ul class="s-list" id="srcList"></ul>
+      <div class="s-row">
+        <input type="text" id="srcInput" spellcheck="false" placeholder="my-group/sub-group  or  https://gitlab…/group/repo">
+        <button type="button" class="btn" id="srcAdd">Add</button>
+      </div>
+      <div class="s-msg" id="srcMsg" role="alert"></div>
+    </div>
+
+    <div class="s-section">
+      <h4>Hidden repos</h4>
+      <p class="s-help">Repo names or paths to leave off the board. <code>*</code> is a wildcard, e.g. <code>*legacy*</code>.</p>
+      <div class="chips" id="hidList"></div>
+      <div class="s-row">
+        <input type="text" id="hidInput" spellcheck="false" placeholder="api-old-service  or  *mockup*">
+        <button type="button" class="btn" id="hidAdd">Hide</button>
+      </div>
+      <div class="s-msg" id="hidMsg" role="alert"></div>
+    </div>
+
+    <div class="s-section s-foot">
+      <span class="s-help" style="margin:0">Pipeline Board keeps running in the background while it is open.</span>
+      <button type="button" class="btn danger" id="sQuit">Quit app</button>
+    </div>
+  </form>
+</dialog>
+<div id="toasts" aria-live="polite"></div>
+<div id="card" role="tooltip"></div>
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Pipeline details" aria-hidden="true">
+  <header>
+    <div><h3 id="dTitle"></h3><div class="info" id="dSub"></div></div>
+    <button class="x" id="dClose" aria-label="Close">×</button>
+  </header>
+  <div class="body" id="dBody"></div>
+</aside>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = (iso) => {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? `${(s / 60) | 0}m ago` : s < 86400 ? `${(s / 3600) | 0}h ago` : `${(s / 86400) | 0}d ago`;
+};
+const dur = (s) => (s == null ? '' : s < 60 ? `${Math.round(s)}s` : `${(s / 60) | 0}m ${Math.round(s % 60)}s`);
+const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0; // 0.2.10 > 0.2.9
+const pill = (status) => `<span class="pill s-${esc(status)}"><i></i>${esc(status)}</span>`;
+const stages = (js) => `<div class="stages">${js.map((j) => `<i class="s-${esc(j.status)}" title="${esc(j.stage)} · ${esc(j.status)}"></i>`).join('')}</div>`;
+const jobList = (js) => `<div class="jobs">${js.map((j) =>
+  `<a class="job s-${esc(j.status)}" href="${esc(j.web_url)}" target="_blank" title="Open ${esc(j.name)} log">` +
+  `<i></i><span>${esc(j.stage)}<span class="name">${esc(j.name)}</span></span><small>${dur(j.duration)}</small></a>`).join('')}</div>`;
+const info = (x) => `<div class="info"><a href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version || x.sha)}</a>` +
+  ` · ${ago(x.updated_at)}${x.user ? ' · ' + esc(x.user) : ''}</div>`;
+
+// Settings live in this browser only; storage can be blocked, so every access is guarded.
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+function pref(id, fallback, apply) {
+  const el = $(id);
+  const prop = el.type === 'checkbox' ? 'checked' : 'value';
+  const saved = store.get(id);
+  if (el.type === 'checkbox') el.checked = saved === null ? fallback : saved === 'true';
+  else el.value = [...(el.options || [])].some((o) => o.value === saved) || (!el.options && saved !== null) ? saved : fallback;
+  el.addEventListener(el.type === 'search' ? 'input' : 'change', () => { store.set(id, el[prop]); apply(el[prop], true); });
+  apply(el[prop], false);
+}
+
+// Service type from the repo name, shown in this order; the last group catches everything else.
+// Gateway = any "gw" segment (api-gwfoo, grpc-gwbar, sqs-gwbaz …), checked before API claims api-gw*.
+const isGateway = (n) => /(^|-)gw/.test(n) && !n.endsWith('-mockup');
+const GROUPS = [
+  { name: 'UI', test: (n) => n.startsWith('ui-') },
+  { name: 'API', test: (n) => n.startsWith('api-') && !isGateway(n) },
+  { name: 'Gateway', test: isGateway },
+  { name: 'Mockup', test: (n) => n.endsWith('-mockup') },
+  { name: 'Other', test: () => true },
+];
+const typeOf = (name) => GROUPS.find((g) => g.test(name)).name;
+const ACTIVE = ['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'scheduled'];
+
+// Collapsed groups are remembered per browser. Toggling flips the class in place, so no rebuild is needed.
+const collapsed = new Set((() => { try { return JSON.parse(store.get('collapsed') || '[]'); } catch { return []; } })());
+$('board').addEventListener('click', (e) => {
+  const head = e.target.closest('tr.grp');
+  if (!head) return;
+  const name = head.dataset.group;
+  collapsed.has(name) ? collapsed.delete(name) : collapsed.add(name);
+  store.set('collapsed', JSON.stringify([...collapsed]));
+  head.parentElement.classList.toggle('collapsed', collapsed.has(name));
+  lastHtml.board = null; // the next refresh must rebuild with the new state
+  card.close();
+});
+
+// Environment columns are listed in promotion order (Settings), so each one is compared with the one before it:
+// a column holding an older version than its predecessor hasn't been promoted yet.
+const envColumns = () => (data?.columns ?? []).filter((c) => c !== 'DEV' && c !== 'main');
+function behindOf(row, col) {
+  const list = envColumns();
+  const i = list.indexOf(col);
+  if (i < 1) return null;
+  const prev = row.cells[list[i - 1]], x = row.cells[col];
+  return prev?.version && x?.version && newer(prev.version, x.version) ? { env: list[i - 1], version: prev.version } : null;
+}
+
+let data = null;
+const cellIndex = new Map(); // "service|column" -> { row, col, x } for the card and the drawer
+let prevStatus = new Map();  // drives the one-off flash when a cell's status changes
+
+function cellHtml(row, col) {
+  const x = row.cells[col];
+  if (!x) return '<td class="none">—</td>';
+  const key = `${row.name}|${col}`;
+  cellIndex.set(key, { row, col, x });
+  const days = +$('dim').value;
+  const stale = days && Date.now() - new Date(x.updated_at) > days * 86400000;
+  const was = prevStatus.get(key);
+  const flash = was && was !== x.status;
+  const b = behindOf(row, col);
+  const behind = b ? `<div class="behind" title="${esc(b.env)} has a newer tag than ${esc(col)}">behind ${esc(b.env)} ${esc(b.version)}</div>` : '';
+  const ver = col !== 'DEV' && x.version
+    ? `<a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>` : '';
+  return `<td><div class="cell${stale ? ' stale' : ''}${flash ? ' flash' : ''}" tabindex="0" role="button" data-key="${esc(key)}">` +
+    `<div class="row1">${pill(x.status)}${ver}</div>${stages(x.jobs)}${behind}` +
+    `<div class="detail">${info(x)}${jobList(x.jobs)}</div></div></td>`;
+}
+
+function render() {
+  if (!data) return;
+  const d = data;
+  $('nrun').textContent = d.running.length;
+  setHtml('running', d.running.length
+    ? `<div class="running">${d.running.map((r) =>
+        `<a class="run" href="${esc(r.web_url)}" target="_blank"><div class="row1"><b>${esc(r.project)}</b>${pill(r.status)}</div>` +
+        `<div class="meta">${esc(r.ref)}</div><div class="meta">${esc(r.user || '')}${r.user ? ' · ' : ''}started ${ago(r.created_at)}</div>${stages(r.jobs)}</a>`).join('')}</div>`
+    : '<div class="empty-note">Nothing running right now.</div>');
+
+  const q = $('q').value.trim().toLowerCase();
+  const failedOnly = $('failedOnly').checked;
+  const failed = (r) => d.columns.some((c) => r.cells[c]?.status === 'failed');
+  const behind = (r) => envColumns().some((c) => behindOf(r, c));
+  const latest = (r) => d.columns.reduce((m, c) => (r.cells[c]?.updated_at > m ? r.cells[c].updated_at : m), '');
+  const rows = d.rows.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!failedOnly || r.error || failed(r)));
+  // Every sort except Name falls back to latest activity, then name, so ties stay in a stable, useful order.
+  const flag = { failed, behind }[$('sort').value];
+  rows.sort((a, b) => $('sort').value === 'name' ? a.name.localeCompare(b.name)
+    : (flag ? flag(b) - flag(a) : 0) || latest(b).localeCompare(latest(a)) || a.name.localeCompare(b.name));
+  $('nrows').textContent = rows.length;
+
+  cellIndex.clear();
+  const rowHtml = (r) => `<tr><td class="svc"><a href="${esc(r.url)}/-/pipelines" target="_blank">${esc(r.name)}</a>` +
+    `${r.error ? `<div class="err-text">${esc(r.error)}</div>` : ''}</td>${d.columns.map((c) => cellHtml(r, c)).join('')}</tr>`;
+  // Grouping keeps the chosen sort inside each group; groups follow GROUPS order.
+  const groups = $('group').value === 'type'
+    ? GROUPS.map((g) => [g.name, rows.filter((r) => typeOf(r.name) === g.name)]).filter(([, rs]) => rs.length)
+    : [[null, rows]];
+  // A collapsed group still says how many of its cells failed or are running, so nothing hides a red build.
+  const summary = (rs) => {
+    const all = rs.flatMap((r) => d.columns.map((c) => r.cells[c]).filter(Boolean));
+    const bad = all.filter((x) => x.status === 'failed').length;
+    const act = all.filter((x) => ACTIVE.includes(x.status)).length;
+    return `<span class="grp-sum">${bad ? `<span class="bad">● ${bad} failed</span> ` : ''}${act ? `<span class="act">● ${act} running</span>` : ''}</span>`;
+  };
+  const html = `<thead><tr><th>Service</th>${d.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>` +
+    (rows.length ? groups.map(([name, rs]) => `<tbody${name && collapsed.has(name) ? ' class="collapsed"' : ''}>` +
+      (name ? `<tr class="grp" data-group="${esc(name)}"><td colspan="${d.columns.length + 1}"><span class="chev">▾</span>${esc(name)} ` +
+        `<span class="count">${rs.length}</span>${summary(rs)}</td></tr>` : '') +
+      rs.map(rowHtml).join('') + '</tbody>').join('')
+      : `<tbody><tr><td class="none" colspan="${d.columns.length + 1}">No service matches.</td></tr></tbody>`);
+  prevStatus = new Map([...cellIndex].map(([k, v]) => [k, v.x.status]));
+  setHtml('board', html);
+  card.reattach();
+  drawer.refresh();
+}
+
+// Rebuilding a table that didn't change makes the page flicker and drops whatever is under the mouse, so skip it.
+const lastHtml = {};
+function setHtml(id, html) {
+  if (lastHtml[id] === html) return;
+  lastHtml[id] = html;
+  $(id).innerHTML = html;
+}
+
+/* ---------- Hover card (compact view) ----------
+   Opens after the pointer rests on a cell for OPEN_MS. While open, a safe triangle between the pointer's exit point and
+   the card's near edge keeps it open as you travel to it, even across neighbouring cells. Elsewhere, resting on another
+   cell for SWITCH_MS moves the card there; leaving everything closes it after CLOSE_MS. */
+const card = (() => {
+  const el = $('card');
+  const OPEN_MS = 120, SWITCH_MS = 140, CLOSE_MS = 260;
+  let owner = null, timer = null, exit = null, last = null;
+  const isOpen = () => el.classList.contains('open');
+  const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  const cancel = () => { clearTimeout(timer); timer = null; };
+
+  function fill(cellEl) {
+    const c = cellIndex.get(cellEl.dataset.key);
+    if (!c) return false;
+    el.innerHTML = `<div class="head"><b>${esc(c.row.name)}</b>${pill(c.x.status)}</div>` +
+      `<div class="info" style="margin-bottom:2px">${esc(c.col)}</div>${info(c.x)}${jobList(c.x.jobs)}` +
+      `<div class="hint">Click the cell to pin these details</div>`;
+    return true;
+  }
+  function place(cellEl) {
+    const r = cellEl.getBoundingClientRect();
+    const below = r.bottom + el.offsetHeight + 12 < innerHeight;
+    el.dataset.side = below ? 'bottom' : 'top';
+    el.style.top = `${below ? r.bottom + 6 : r.top - el.offsetHeight - 6}px`;
+    el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  }
+  function open(cellEl) {
+    cancel();
+    if (!fill(cellEl)) return;
+    owner?.classList.remove('active');
+    owner = cellEl;
+    owner.classList.add('active');
+    exit = last; // the pointer is on this cell right now: the safe triangle starts here
+    if (isOpen()) { place(cellEl); return; }   // already open: glide to the new cell
+    place(cellEl);
+    void el.offsetHeight;                     // commit the start position, then animate in
+    el.classList.add('open');
+  }
+  function close() {
+    cancel();
+    el.classList.remove('open');
+    owner?.classList.remove('active');
+    owner = null;
+    exit = null;
+  }
+  // Point-in-triangle by sign of cross products.
+  function inTriangle(p, a, b, c) {
+    const s = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    const d1 = s(p, a, b), d2 = s(p, b, c), d3 = s(p, c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  }
+  function inSafeZone(p) {
+    if (!exit) return false;
+    const r = el.getBoundingClientRect(), pad = 12;
+    const y = el.dataset.side === 'top' ? r.bottom : r.top;
+    return inTriangle(p, exit, { x: r.left - pad, y }, { x: r.right + pad, y });
+  }
+
+  document.addEventListener('pointermove', (e) => {
+    if (!document.body.classList.contains('compact') || document.body.classList.contains('drawer-open') || e.pointerType === 'touch') return;
+    const p = last = { x: e.clientX, y: e.clientY };
+    const overCard = el.contains(e.target);
+    const cellEl = e.target.closest?.('.cell');
+    if (overCard || (cellEl && cellEl === owner)) {
+      if (cellEl === owner) exit = p;          // remember where the pointer last was on its cell
+      if (isOpen()) cancel();
+      return;
+    }
+    if (isOpen() && inSafeZone(p)) { cancel(); return; }
+    if (cellEl) later(() => open(cellEl), isOpen() ? SWITCH_MS : OPEN_MS);
+    else if (isOpen()) later(close, CLOSE_MS);
+    else cancel();
+  });
+  document.addEventListener('scroll', () => isOpen() && close(), true);
+
+  return {
+    close,
+    // After a refresh rebuilt the table, keep an open card attached to the same service/column.
+    reattach() {
+      if (!owner || document.contains(owner)) return;
+      const next = document.querySelector(`.cell[data-key="${CSS.escape(owner.dataset.key)}"]`);
+      if (next && isOpen()) { owner = null; open(next); } else close();
+    },
+  };
+})();
+
+/* ---------- Drawer: click (or Enter) on a cell pins its details ---------- */
+const drawer = (() => {
+  let key = null;
+  const show = () => {
+    const c = cellIndex.get(key);
+    if (!c) return;
+    const { row, col, x } = c;
+    $('dTitle').textContent = row.name;
+    $('dSub').innerHTML = `${esc(col)} · ${pill(x.status)}`;
+    const failedJob = x.jobs.find((j) => j.status === 'failed');
+    $('dBody').innerHTML =
+      `<a class="btn" href="${esc(failedJob?.web_url || x.web_url)}" target="_blank">${failedJob ? `Open failed job (${esc(failedJob.stage)})` : 'Open pipeline'} ↗</a>` +
+      `<dl><dt>${x.version && col !== 'DEV' ? 'Version' : 'Ref'}</dt><dd>${esc(x.version || x.ref)}</dd>` +
+      `<dt>Commit</dt><dd>${esc(x.sha)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString())}</dd>` +
+      `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
+      `<h2>Jobs</h2>${jobList(x.jobs)}`;
+  };
+  const open = (k) => {
+    key = k;
+    card.close();
+    show();
+    document.body.classList.add('drawer-open');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    $('dClose').focus({ preventScroll: true });
+  };
+  const close = () => {
+    key = null;
+    document.body.classList.remove('drawer-open');
+    $('drawer').setAttribute('aria-hidden', 'true');
+  };
+  $('board').addEventListener('click', (e) => {
+    const cellEl = e.target.closest('.cell');
+    if (cellEl && !e.target.closest('a')) open(cellEl.dataset.key);
+  });
+  $('board').addEventListener('keydown', (e) => {
+    const cellEl = e.target.closest('.cell');
+    if (cellEl && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(cellEl.dataset.key); }
+  });
+  $('scrim').addEventListener('click', close);
+  $('dClose').addEventListener('click', close);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settings.isOpen()) { close(); card.close(); } });
+  return { refresh: () => key && show() };
+})();
+
+// Notifications: the first load only records what already finished, so opening the page never floods.
+// Works while this tab is open (it can be in the background), not after the tab is closed.
+const seen = new Set();
+let seeded = false;
+function notifyFinished(d) {
+  const mode = $('notify').value;
+  for (const p of d.finished) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    if (!seeded || mode === 'off' || !('Notification' in window) || Notification.permission !== 'granted') continue;
+    if (mode === 'mine' && (!d.me || p.username !== d.me.username)) continue;
+    const failedJob = p.jobs.find((j) => j.status === 'failed');
+    const n = new Notification(`${p.status === 'success' ? '✅' : p.status === 'failed' ? '❌' : '⚪'} ${p.project} — ${p.status}`, {
+      body: `${p.version}${failedJob ? ` · failed at ${failedJob.stage}` : ''}${p.user ? ` · ${p.user}` : ''}`,
+      tag: String(p.id),
+    });
+    n.onclick = () => { window.open(failedJob?.web_url || p.web_url, '_blank'); n.close(); };
+  }
+  seeded = true;
+}
+
+/* ---------- Toasts ---------- */
+function toast(text, kind = '', ms = 5000) {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = text;
+  $('toasts').append(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, ms);
+}
+
+/* ---------- Settings: the token is sent once to the local server, checked against GitLab, and never read back ---------- */
+const settings = (() => {
+  const dlg = $('settings');
+  const msg = (kind, html) => { $('sMsg').className = `s-msg ${kind}`; $('sMsg').innerHTML = html; };
+  const describe = (s) => {
+    if (!s.source) return { cls: 'bad', html: '<b>No token yet.</b> Paste one below to start.' };
+    const c = s.check;
+    const where = s.source === 'saved' ? 'saved in Settings' : 'from the GITLAB_TOKEN environment variable';
+    if (!c?.ok) return { cls: 'bad', html: `<b>Token ${esc(s.hint)} (${where}) is not working.</b><br>${esc(c?.error || '')}` };
+    return {
+      cls: 'ok',
+      html: `<b>Connected${c.user ? ` as ${esc(c.user.name)} (@${esc(c.user.username)})` : ''}</b><br>` +
+        `Token ${esc(s.hint)} · ${where} · scopes: ${c.scopes.length ? c.scopes.map(esc).join(', ') : 'unknown'}` +
+        `${c.expires_at ? ` · expires ${esc(c.expires_at)}` : ''}`,
+    };
+  };
+  async function load() {
+    $('sStatus').className = 's-status';
+    $('sStatus').textContent = 'Checking…';
+    try {
+      const s = await (await fetch('/api/settings')).json();
+      $('sCreate').hidden = !s.gitlab;
+      if (s.gitlab) $('sCreate').href = `${s.gitlab}/-/user_settings/personal_access_tokens?name=pipeline-board&scopes=read_api,read_user`;
+      if (document.activeElement?.closest?.('.s-section.first') == null) { // don't overwrite what is being typed
+        $('gUrl').value = s.gitlab;
+        $('gEnvs').value = s.envs.join(', ');
+        $('gDev').value = s.devJob;
+      }
+      const d = describe(s);
+      $('sStatus').className = `s-status ${d.cls}`;
+      $('sStatus').innerHTML = d.html;
+      $('sRemove').hidden = s.source !== 'saved';
+      drawSources(s.sources);
+      drawHidden(s.hidden);
+    } catch {
+      $('sStatus').className = 's-status bad';
+      $('sStatus').textContent = 'The board server is not running.';
+    }
+  }
+  function open(text) {
+    msg('', '');
+    $('sToken').value = '';
+    if (!dlg.open) dlg.showModal();
+    if (text) msg('warn', esc(text));
+    load();
+    $('sToken').focus();
+  }
+  async function save() {
+    const tokenValue = $('sToken').value.trim();
+    if (!tokenValue) { msg('bad', 'Paste a token first.'); return; }
+    $('sSave').disabled = true;
+    $('sSave').textContent = 'Checking…';
+    msg('', '');
+    try {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tokenValue }) });
+      const c = await r.json();
+      if (!r.ok) {
+        msg('bad', `<b>${esc(c.error)}</b>` +
+          (c.missing?.length ? `<ul>${c.missing.map((m) => `<li>Missing scope: <code>${esc(m)}</code> — create a new token with it ticked.</li>`).join('')}</ul>` : '') +
+          (c.scopes?.length ? `<div style="margin-top:6px">This token has: ${c.scopes.map((s) => `<code>${esc(s)}</code>`).join(' ')}</div>` : ''));
+        toast(c.missing?.length ? `Token is missing: ${c.missing.join(', ')}` : c.error, 'bad');
+        return;
+      }
+      $('sToken').value = '';
+      toast(`Token saved${c.user ? ` — connected as ${c.user.name}` : ''}`, 'good');
+      if (c.warnings?.length) msg('warn', `<b>Saved, with a note:</b><ul>${c.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
+      else dlg.close();
+      load();
+      tick();
+    } catch {
+      msg('bad', 'Could not reach the board server.');
+    } finally {
+      $('sSave').disabled = false;
+      $('sSave').textContent = 'Check & save';
+    }
+  }
+  async function remove() {
+    if (!confirm('Remove the token saved on this computer?')) return;
+    await fetch('/api/settings', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    toast('Saved token removed', 'warn');
+    load();
+    tick();
+  }
+  /* Repositories and hidden repos */
+  const api = (method, url, body) => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
+  const note = (id, kind, text) => { $(id).className = `s-msg ${kind}`; $(id).textContent = text; };
+  let hiddenList = [];
+  function drawSources(list) {
+    $('srcList').innerHTML = list.length ? list.map((s) =>
+      `<li><span class="kind ${esc(s.kind)}">${esc(s.kind)}</span><span>${esc(s.path)}</span>` +
+      `<button type="button" class="rm" data-kind="${esc(s.kind)}" data-id="${esc(s.id)}" title="Remove ${esc(s.path)}" aria-label="Remove ${esc(s.path)}">×</button></li>`).join('')
+      : '<li><span class="s-help" style="margin:0">No repositories yet — add a group or a project below.</span></li>';
+  }
+  function drawHidden(list) {
+    hiddenList = list;
+    $('hidList').innerHTML = list.map((h) =>
+      `<span class="chip">${esc(h)}<button type="button" class="rm" data-h="${esc(h)}" title="Show again" aria-label="Show ${esc(h)} again">×</button></span>`).join('');
+  }
+  async function addSource() {
+    const value = $('srcInput').value.trim();
+    if (!value) return;
+    $('srcAdd').disabled = true;
+    note('srcMsg', '', '');
+    try {
+      const r = await api('POST', '/api/sources', { path: value });
+      if (!r.ok) { note('srcMsg', 'bad', r.error); return; }
+      $('srcInput').value = '';
+      drawSources(r.sources);
+      toast(`Added ${r.added.kind} ${r.added.path}`, 'good');
+      tick();
+    } finally { $('srcAdd').disabled = false; }
+  }
+  async function saveHidden(list, message) {
+    const r = await api('PUT', '/api/hidden', { hidden: list });
+    if (!r.ok) { note('hidMsg', 'bad', r.error); return false; }
+    note('hidMsg', '', '');
+    drawHidden(r.hidden);
+    toast(message, 'good', 3000);
+    tick();
+    return true;
+  }
+  async function saveGeneral() {
+    const r = await api('PUT', '/api/general', {
+      gitlab: $('gUrl').value, envs: $('gEnvs').value.split(/[,\s]+/).filter(Boolean), devJob: $('gDev').value,
+    });
+    if (!r.ok) { note('gMsg', 'bad', r.error); return; }
+    note('gMsg', '', '');
+    toast('Saved', 'good', 2500);
+    load();
+    tick();
+  }
+  $('gSave').addEventListener('click', saveGeneral);
+  ['gUrl', 'gEnvs', 'gDev'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveGeneral(); } }));
+  $('srcAdd').addEventListener('click', addSource);
+  $('srcInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSource(); } });
+  $('srcList').addEventListener('click', async (e) => {
+    const b = e.target.closest('.rm');
+    if (!b) return;
+    const r = await api('DELETE', '/api/sources', { kind: b.dataset.kind, id: +b.dataset.id });
+    drawSources(r.sources);
+    toast('Removed from the board', 'warn', 3000);
+    tick();
+  });
+  const addHidden = async () => {
+    const v = $('hidInput').value.trim();
+    if (v && await saveHidden([...hiddenList, v], `Hidden: ${v}`)) $('hidInput').value = '';
+  };
+  $('hidAdd').addEventListener('click', addHidden);
+  $('hidInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addHidden(); } });
+  $('hidList').addEventListener('click', (e) => {
+    const b = e.target.closest('.rm');
+    if (b) saveHidden(hiddenList.filter((h) => h !== b.dataset.h), `Showing ${b.dataset.h} again`);
+  });
+  $('sQuit').addEventListener('click', async () => {
+    if (!confirm('Quit Pipeline Board? Open the app again to bring it back.')) return;
+    await api('POST', '/api/quit', {}).catch(() => {});
+    dlg.close();
+    clearInterval(timer);
+    setLive('off', 'App closed — open Pipeline Board again to restart');
+  });
+
+  $('openSettings').addEventListener('click', () => open());
+  $('sSave').addEventListener('click', save);
+  $('sToken').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  $('sRemove').addEventListener('click', remove);
+  $('sShow').addEventListener('click', () => {
+    const t = $('sToken');
+    t.type = t.type === 'password' ? 'text' : 'password';
+    $('sShow').textContent = t.type === 'password' ? 'Show' : 'Hide';
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // click on the backdrop
+  return { open, isOpen: () => dlg.open };
+})();
+
+function setLive(state, text) {
+  $('live').className = `live ${state}`;
+  $('at').textContent = text;
+}
+let lastErrorCode = null;
+const shownWarnings = new Set();
+async function tick() {
+  try {
+    const r = await fetch('/api/board');
+    const d = await r.json();
+    if (!r.ok) throw Object.assign(new Error(d.error), { code: d.code });
+    lastErrorCode = null;
+    $('scope').textContent = d.sources.length > 2 ? `${d.sources.slice(0, 2).join(', ')} +${d.sources.length - 2}` : d.sources.join(', ');
+    $('scope').title = d.sources.join('\n');
+    for (const w of d.warnings) if (!shownWarnings.has(w)) { shownWarnings.add(w); toast(w, 'warn', 8000); }
+    data = d;
+    render();
+    notifyFinished(d);
+    const t = new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setLive(+$('every').value ? 'on' : 'off', `${+$('every').value ? 'Live' : 'Paused'} · updated ${t}`);
+  } catch (e) {
+    const offline = e instanceof TypeError; // fetch itself failed: the local server is down
+    setLive('err', offline ? 'Board server is not running' : e.message);
+    // Say each problem once, not on every refresh.
+    if (e.code !== lastErrorCode) {
+      if (e.code === 'NO_GITLAB') settings.open('Welcome! Set your GitLab address, then add a token and the repositories to watch.');
+      else if (e.code === 'NO_TOKEN') settings.open('Add a GitLab token to start the board.');
+      else if (e.code === 'TOKEN_REJECTED') { toast(e.message, 'bad', 8000); settings.open(e.message); }
+      else if (e.code === 'OFFLINE') toast(e.message, 'warn', 8000);
+    }
+    lastErrorCode = e.code ?? (offline ? 'SERVER_DOWN' : 'OTHER');
+  }
+}
+
+let timer;
+pref('q', '', render);
+pref('failedOnly', false, render);
+pref('dim', '7', render);
+pref('sort', 'name', render);
+pref('group', 'type', render);
+pref('view', 'compact', (v) => { document.body.classList.toggle('compact', v === 'compact'); card.close(); });
+pref('every', '10', (s, changed) => {
+  clearInterval(timer);
+  if (+s) timer = setInterval(tick, s * 1000);
+  if (changed) tick();
+});
+pref('notify', 'off', async (mode, changed) => {
+  if (!('Notification' in window)) { $('notifyNote').textContent = 'This browser has no notifications.'; return; }
+  if (changed && mode !== 'off' && Notification.permission === 'default') await Notification.requestPermission();
+  $('notifyNote').textContent = mode !== 'off' && Notification.permission === 'denied'
+    ? 'Notifications are blocked — allow them in the site settings.' : '';
+});
+
+tick();
+</script>
+</body>
+</html>

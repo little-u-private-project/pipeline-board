@@ -1,0 +1,429 @@
+// Pipeline Board — a local dashboard of the latest GitLab pipeline per environment for a set of repositories.
+// Rows = repositories (from the groups/projects listed in Settings); columns = DEV / main + one column per
+// environment tag prefix from Settings (a tag "<env>-<version>", e.g. "prod-1.4.2", lands in column "prod").
+// DEV is whichever pipeline last ran the DEV deploy job (Settings, default deploy_dev), from any branch or MR:
+// when main, release and feature branches all deploy to DEV, the ref name alone cannot say what DEV is running.
+// Each cell carries its jobs (e.g. build -> package -> deploy).
+// Everything site-specific (GitLab URL, repos, environments) lives in the user's config file, not in this code.
+// The GitLab token stays on this machine: the page can set or replace it, but never reads it back.
+//
+// Runs as `node server.js` (add --open to open the browser), or as the single-file app built by build.js.
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync, spawn } = require('child_process');
+
+const PORT = 8090;
+const CONFIG_FILE = path.join(os.homedir(), '.pipeline-board', 'config.json');
+const CACHE_MS = 10000;
+const RECENT_MS = 30 * 60 * 1000; // finished pipelines younger than this are offered to the page for notifications
+const PER_PROJECT = 50; // the window scanned every sweep; columns missing from it are looked up directly (see fallback)
+const FALLBACK_MS = 5 * 60 * 1000;
+const ACTIVE = ['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'];
+const TAG = /^([a-z]+-[a-z]+)-(\d[\w.]*)$/i;
+
+/* ---------- Config ---------- */
+
+function readConfig() {
+  try { return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch { return {}; }
+}
+function writeConfig(cfg) {
+  fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // owner-only on macOS/Linux
+}
+const sources = () => readConfig().sources ?? [];
+const hidden = () => readConfig().hidden ?? [];
+const gitlabUrl = () => (readConfig().gitlab || '').replace(/\/+$/, '');
+const envs = () => readConfig().envs ?? [];
+const devJob = () => readConfig().devJob ?? 'deploy_dev';
+const columns = () => [...(devJob() ? ['DEV'] : []), 'main', ...envs()];
+const noGitlab = () => Object.assign(new Error('Set your GitLab address in Settings first.'), { code: 'NO_GITLAB' });
+
+// Token lookup: the one saved from the Settings dialog wins; GITLAB_TOKEN is the fallback for people who already have it.
+function token() {
+  const saved = readConfig().token;
+  if (saved) return { value: saved, source: 'saved' };
+  if (process.platform === 'win32') {
+    // Fresh registry read: a long-running host keeps a stale env snapshot after the variable is changed.
+    try {
+      const out = execFileSync('reg', ['query', 'HKCU\\Environment', '/v', 'GITLAB_TOKEN'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      const m = out.match(/GITLAB_TOKEN\s+REG_\w+\s+(\S+)/);
+      if (m) return { value: m[1], source: 'env' };
+    } catch {}
+  }
+  return process.env.GITLAB_TOKEN ? { value: process.env.GITLAB_TOKEN, source: 'env' } : { value: null, source: null };
+}
+
+// "*" is the only wildcard; a pattern matches the repo name or its full path, case-insensitively.
+const wildcard = (pattern) => new RegExp(`^${pattern.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
+const isHidden = (p) => hidden().some((h) => { const re = wildcard(h); return re.test(p.path) || re.test(p.path_with_namespace); });
+
+/* ---------- GitLab ---------- */
+
+const gitlab = (tok) => async (p) => {
+  const base = gitlabUrl();
+  if (!base) throw noGitlab();
+  let r;
+  try {
+    r = await fetch(`${base}/api/v4${p}`, { headers: { 'PRIVATE-TOKEN': tok }, signal: AbortSignal.timeout(20000) });
+  } catch {
+    throw Object.assign(new Error(`Cannot reach ${base}. Check your network or VPN.`), { code: 'OFFLINE' });
+  }
+  if (r.status === 401) throw Object.assign(new Error('GitLab rejected the token (expired or revoked). Update it in Settings.'), { code: 'TOKEN_REJECTED' });
+  if (!r.ok) throw Object.assign(new Error(`GitLab ${r.status} on ${p.split('?')[0]}`), { status: r.status });
+  return r.json();
+};
+
+// Checks a token the way the board will use it, and says exactly what is missing.
+// read_api (or api) is required: every board call is a read. /user is needed only for "My pipelines" notifications.
+async function checkToken(tok) {
+  const base = gitlabUrl();
+  if (!base) return { ok: false, error: 'Set your GitLab address first.' };
+  const call = (p) => fetch(`${base}/api/v4${p}`, { headers: { 'PRIVATE-TOKEN': tok }, signal: AbortSignal.timeout(10000) });
+  let res;
+  try {
+    res = await call('/personal_access_tokens/self');
+  } catch {
+    return { ok: false, error: `Cannot reach ${base}. Check your network or VPN.` };
+  }
+  if (res.status === 401) return { ok: false, error: 'GitLab rejected this token: it is wrong, expired or revoked.' };
+  const self = res.ok ? await res.json() : null; // non-personal tokens may not answer this endpoint
+  const scopes = self?.scopes ?? [];
+  if (self && !self.active) return { ok: false, error: 'This token is no longer active.' };
+  if (self && !scopes.some((s) => s === 'read_api' || s === 'api')) {
+    return { ok: false, error: 'This token is missing a required permission.', missing: ['read_api'], scopes };
+  }
+  const warnings = [];
+  const user = await call('/user').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!user) warnings.push('Cannot read your user profile, so "My pipelines" notifications will not work. Add the read_user scope.');
+  const days = self?.expires_at ? Math.ceil((Date.parse(self.expires_at) - Date.now()) / 86400000) : null;
+  if (days !== null && days <= 14) warnings.push(`This token expires in ${days} day${days === 1 ? '' : 's'} (${self.expires_at}).`);
+  return {
+    ok: true, warnings, scopes, expires_at: self?.expires_at ?? null, name: self?.name ?? null,
+    user: user ? { username: user.username, name: user.name } : null,
+  };
+}
+
+// Accepts "group/sub", "group/sub/repo" or any GitLab URL under them, and works out whether it is a group or a project.
+async function resolveSource(input, tok) {
+  let p = String(input || '').trim();
+  if (p.startsWith('http')) {
+    try { p = new URL(p).pathname; } catch { return { error: 'That URL is not valid.' }; }
+  }
+  p = p.split('/-/')[0].replace(/\.git$/, '').replace(/^\/+|\/+$/g, '');
+  if (!/^[\w.-]+(\/[\w.-]+)*$/.test(p)) return { error: 'Enter a group or project path such as my-group/sub-group.' };
+  const get = gitlab(tok);
+  try {
+    const g = await get(`/groups/${encodeURIComponent(p)}?with_projects=false`);
+    return { kind: 'group', path: g.full_path, id: g.id };
+  } catch (e) {
+    if (e.code) return { error: e.message };
+  }
+  try {
+    const pr = await get(`/projects/${encodeURIComponent(p)}`);
+    return { kind: 'project', path: pr.path_with_namespace, id: pr.id };
+  } catch (e) {
+    return { error: e.code ? e.message : `No group or project "${p}" that this token can see.` };
+  }
+}
+
+// "main" -> main column; "<env>-<version>" (version starts with a digit) -> that env's column.
+function column(ref, envList = envs()) {
+  if (ref === 'main') return ['main', null];
+  const env = envList.find((e) => ref.toLowerCase().startsWith(`${e.toLowerCase()}-`) && /^\d/.test(ref.slice(e.length + 1)));
+  return env ? [env, ref.slice(env.length + 1)] : null;
+}
+
+// Jobs of a finished pipeline never change, so they are reused until the pipeline's updated_at moves (e.g. a retry).
+let jobsCache = new Map();
+
+// A busy day of feature-branch/MR pipelines can push main or the last tag out of the scanned window. Such a column has
+// had no new pipeline since (a new one would be inside the window), so its direct lookup is safe to cache for a while.
+const fallbackCache = new Map();
+async function fallback(get, projectId, col) {
+  const key = `${projectId}:${col}`;
+  const hit = fallbackCache.get(key);
+  if (hit && Date.now() - hit.at < FALLBACK_MS) return hit.pl;
+  try {
+    let ref = col;
+    if (col !== 'main') {
+      const tags = await get(`/projects/${projectId}/repository/tags?order_by=version&sort=desc&search=%5E${col}-&per_page=1`);
+      ref = tags[0]?.name;
+    }
+    const pl = ref ? (await get(`/projects/${projectId}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`))[0] ?? null : null;
+    fallbackCache.set(key, { at: Date.now(), pl });
+    return pl;
+  } catch {
+    return null; // not cached: try again next sweep
+  }
+}
+
+// All repositories from the configured sources, minus hidden ones. A source that fails is reported, not fatal.
+async function listProjects(get) {
+  const warnings = [];
+  const byId = new Map();
+  await Promise.all(sources().map(async (s) => {
+    try {
+      if (s.kind === 'project') {
+        const p = await get(`/projects/${s.id}`);
+        if (!p.archived) byId.set(p.id, p);
+        return;
+      }
+      for (let page = 1; page <= 20; page++) { // 20 × 100 repos per group is plenty
+        const batch = await get(`/groups/${s.id}/projects?include_subgroups=true&archived=false&simple=true&per_page=100&page=${page}`);
+        batch.forEach((p) => byId.set(p.id, p));
+        if (batch.length < 100) break;
+      }
+    } catch (e) {
+      if (e.code === 'TOKEN_REJECTED' || e.code === 'OFFLINE') throw e;
+      warnings.push(`Cannot read ${s.kind} ${s.path} (${e.status === 404 ? 'not found or no access' : e.message}).`);
+    }
+  }));
+  const projects = [...byId.values()].filter((p) => !isHidden(p));
+  // Same repo name in two groups: show the full path for those, so the rows stay distinguishable.
+  const count = new Map();
+  projects.forEach((p) => count.set(p.path, (count.get(p.path) || 0) + 1));
+  projects.forEach((p) => { p.label = count.get(p.path) > 1 ? p.path_with_namespace : p.path; });
+  return { projects, warnings };
+}
+
+async function build() {
+  if (!gitlabUrl()) throw noGitlab();
+  const tok = token().value;
+  if (!tok) throw Object.assign(new Error('No GitLab token yet. Add one in Settings.'), { code: 'NO_TOKEN' });
+  const get = gitlab(tok);
+  const cols = columns(), envList = envs(), dev = devJob();
+
+  const nextJobs = new Map();
+  const sweep = new Map(); // one fetch per pipeline per sweep, however many columns ask for it
+  const jobsOf = (projectId, pl) => {
+    if (!sweep.has(pl.id)) {
+      const hit = jobsCache.get(pl.id);
+      const fresh = hit && hit.updated_at === pl.updated_at && !ACTIVE.includes(pl.status);
+      sweep.set(pl.id, (fresh ? Promise.resolve(hit.jobs) : get(`/projects/${projectId}/pipelines/${pl.id}/jobs?per_page=100`)
+        .then((js) => js.sort((a, b) => a.id - b.id).map((j) => ({
+          stage: j.stage, name: j.name, status: j.status, duration: j.duration, web_url: j.web_url, user: j.user?.name, username: j.user?.username,
+        })))
+        .catch(() => []))
+        .then((jobs) => { nextJobs.set(pl.id, { updated_at: pl.updated_at, jobs }); return jobs; }));
+    }
+    return sweep.get(pl.id);
+  };
+  const cell = (pl, jobs, extra) =>
+    ({ ...extra, id: pl.id, status: pl.status, sha: pl.sha.slice(0, 8), ref: pl.ref, updated_at: pl.updated_at, web_url: pl.web_url,
+       user: jobs[0]?.user, username: jobs[0]?.username, jobs });
+  const withJobs = async (projectId, pl, extra) => cell(pl, await jobsOf(projectId, pl), extra);
+  const label = (ref) => ref.replace(/^refs\/merge-requests\/(\d+)\/head$/, 'MR !$1');
+
+  const { projects, warnings } = await listProjects(get);
+  me ??= await get('/user').then((u) => ({ username: u.username, name: u.name })).catch(() => null);
+  const running = [];
+  const finished = [];
+
+  const rows = await Promise.all(projects.map(async (p) => {
+    const row = { name: p.label, path: p.path_with_namespace, url: p.web_url, cells: {} };
+    let pipelines;
+    try {
+      pipelines = await get(`/projects/${p.id}/pipelines?per_page=${PER_PROJECT}`);
+    } catch (e) {
+      row.error = e.message;
+      return row;
+    }
+    const picks = {};
+    for (const pl of pipelines) { // newest first, so the first hit per column wins
+      if (ACTIVE.includes(pl.status)) running.push(withJobs(p.id, pl, { project: p.label, created_at: pl.created_at }));
+      else if (Date.now() - Date.parse(pl.updated_at) < RECENT_MS) finished.push(withJobs(p.id, pl, { project: p.label, version: label(pl.ref) }));
+      const col = column(pl.ref, envList);
+      if (col && !picks[col[0]]) picks[col[0]] = withJobs(p.id, pl, { version: col[1] });
+    }
+    for (const c of cols) {
+      if (c === 'DEV' || picks[c]) continue;
+      const pl = await fallback(get, p.id, c);
+      if (pl) picks[c] = withJobs(p.id, pl, { version: column(pl.ref, envList)?.[1] ?? null });
+    }
+    for (const [c, pick] of Object.entries(picks)) row.cells[c] = await pick;
+    // DEV: walk branch/MR pipelines newest-first until one ran the DEV deploy job (manual = never triggered, so it
+    // doesn't count). Finished pipelines' jobs are cached, so after the first sweep this costs about one request per project.
+    for (const pl of dev ? pipelines : []) {
+      if (TAG.test(pl.ref) || column(pl.ref, envList)) continue; // release tags don't deploy DEV
+      const jobs = await jobsOf(p.id, pl);
+      if (jobs.some((j) => j.name === dev && j.status !== 'manual')) {
+        row.cells.DEV = cell(pl, jobs, { version: label(pl.ref) });
+        break;
+      }
+    }
+    return row;
+  }));
+
+  jobsCache = nextJobs;
+  return {
+    at: new Date().toISOString(),
+    columns: cols,
+    sources: sources().map((s) => s.path),
+    warnings,
+    rows: rows.filter((r) => r.error || Object.keys(r.cells).length).sort((a, b) => a.name.localeCompare(b.name)),
+    running: (await Promise.all(running)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    finished: await Promise.all(finished),
+    me,
+  };
+}
+let me = null; // the token owner, so the page can tell "my pipelines" apart
+
+// Every open tab shares one cached snapshot, so GitLab sees at most one sweep per CACHE_MS.
+// gen moves whenever the token or the repo list changes, so a sweep started before that is never cached or shown.
+let cache = { at: 0, data: null };
+let inflight = null;
+let gen = 0;
+function board() {
+  if (Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.data);
+  if (inflight) return inflight;
+  const g = gen;
+  const p = build()
+    .then((data) => (g === gen ? (cache = { at: Date.now(), data }).data : board())) // settings changed: start over
+    .finally(() => { if (inflight === p) inflight = null; });
+  return (inflight = p);
+}
+function resetData({ token: tokenChanged = false } = {}) {
+  gen++;
+  cache = { at: 0, data: null };
+  inflight = null;
+  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); me = null; }
+}
+
+/* ---------- HTTP ---------- */
+
+const send = (res, status, body) =>
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 20000) { reject(new Error('Body too large')); req.destroy(); } });
+    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch { reject(new Error('Invalid JSON')); } });
+  });
+}
+// Only this page may change settings: any other site the user has open could otherwise POST to localhost
+// (CSRF), or reach it under its own hostname (DNS rebinding). Both are refused here.
+const LOCAL_HOSTS = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+function fromThisPage(req) {
+  const origin = req.headers.origin;
+  return (!origin || LOCAL_HOSTS.some((h) => origin === `http://${h}`)) && (req.headers['content-type'] || '').startsWith('application/json');
+}
+// The page is embedded by the single-file build; plain `node server.js` reads it from disk so edits show on reload.
+const pageHtml = () => globalThis.__BOARD_HTML__ ?? fs.readFileSync(path.join(__dirname, 'index.html'));
+
+async function settingsView() {
+  const t = token();
+  const check = t.value ? await checkToken(t.value) : null;
+  return {
+    source: t.source, hint: t.value ? `…${t.value.slice(-4)}` : null, check,
+    gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), sources: sources(), hidden: hidden(),
+  };
+}
+
+const routes = {
+  'GET /api/board': async (req, res) => {
+    try { send(res, 200, await board()); } catch (e) { send(res, 502, { error: e.message, code: e.code }); }
+  },
+  'GET /api/settings': async (req, res) => send(res, 200, await settingsView()),
+  'POST /api/settings': async (req, res, body) => {
+    const tok = String(body.token || '').trim();
+    if (!/^[\w.-]{20,}$/.test(tok)) return send(res, 400, { ok: false, error: 'That does not look like a GitLab token.' });
+    const check = await checkToken(tok);
+    if (!check.ok) return send(res, 400, check); // nothing saved: the old token keeps working
+    writeConfig({ ...readConfig(), token: tok });
+    resetData({ token: true });
+    send(res, 200, { ...check, hint: `…${tok.slice(-4)}`, source: 'saved' });
+  },
+  'DELETE /api/settings': async (req, res) => {
+    const { token: _drop, ...rest } = readConfig();
+    writeConfig(rest);
+    resetData({ token: true });
+    send(res, 200, { ok: true });
+  },
+  'POST /api/sources': async (req, res, body) => {
+    const tok = token().value;
+    if (!tok) return send(res, 400, { error: 'Add a token first.' });
+    const s = await resolveSource(body.path, tok);
+    if (s.error) return send(res, 400, s);
+    const list = sources();
+    if (list.some((x) => x.kind === s.kind && x.id === s.id)) return send(res, 400, { error: `${s.path} is already on the list.` });
+    writeConfig({ ...readConfig(), sources: [...list, s] });
+    resetData();
+    send(res, 200, { ok: true, added: s, sources: sources() });
+  },
+  'DELETE /api/sources': async (req, res, body) => {
+    const list = sources().filter((x) => !(x.kind === body.kind && x.id === body.id));
+    writeConfig({ ...readConfig(), sources: list });
+    resetData();
+    send(res, 200, { ok: true, sources: list });
+  },
+  'PUT /api/hidden': async (req, res, body) => {
+    const list = [...new Set((Array.isArray(body.hidden) ? body.hidden : []).map((h) => String(h).trim()).filter(Boolean))];
+    if (list.length > 200 || list.some((h) => h.length > 200 || !/^[\w.*/-]+$/.test(h))) {
+      return send(res, 400, { error: 'Use repo names or paths, with * as a wildcard (e.g. *legacy*).' });
+    }
+    writeConfig({ ...readConfig(), hidden: list });
+    resetData();
+    send(res, 200, { ok: true, hidden: list });
+  },
+  'PUT /api/general': async (req, res, body) => {
+    let gitlabValue;
+    try {
+      const u = new URL(String(body.gitlab || '').trim());
+      if (!/^https?:$/.test(u.protocol)) throw new Error();
+      gitlabValue = u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      return send(res, 400, { error: 'GitLab address must be a URL like https://gitlab.example.com' });
+    }
+    const envList = [...new Set((Array.isArray(body.envs) ? body.envs : []).map((e) => String(e).trim()).filter(Boolean))];
+    if (envList.length > 12 || envList.some((e) => !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/i.test(e) || e === 'main' || e === 'DEV')) {
+      return send(res, 400, { error: 'Environments are tag prefixes like staging, prod or team-uat (letters, digits, - or _).' });
+    }
+    const job = String(body.devJob ?? '').trim();
+    if (job && !/^[\w .:/-]{1,100}$/.test(job)) return send(res, 400, { error: 'That is not a valid job name.' });
+    const before = readConfig();
+    writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job });
+    resetData({ token: before.gitlab !== gitlabValue });
+    send(res, 200, { ok: true, gitlab: gitlabValue, envs: envList, devJob: job });
+  },
+  'POST /api/quit': async (req, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); },
+};
+
+const server = http.createServer(async (req, res) => {
+  if (!LOCAL_HOSTS.includes(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
+  const url = req.url.split('?')[0];
+  if (url === '/' && req.method === 'GET') {
+    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(pageHtml());
+  }
+  const route = routes[`${req.method} ${url}`];
+  if (!route) return res.writeHead(404).end();
+  let body = {};
+  if (req.method !== 'GET') {
+    if (!fromThisPage(req)) return send(res, 403, { error: 'Settings can only be changed from the board page.' });
+    try { body = await readJson(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  try { await route(req, res, body); } catch (e) { send(res, 500, { error: e.message }); }
+});
+
+const openFlag = globalThis.__BOARD_OPEN__ || process.argv.includes('--open');
+function openBrowser() {
+  const url = `http://localhost:${PORT}`;
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+}
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    // Already running (e.g. the app was opened twice): just bring the board up in the browser.
+    console.log(`Pipeline Board is already running on http://localhost:${PORT}`);
+    if (openFlag) openBrowser();
+    setTimeout(() => process.exit(0), 300);
+  } else {
+    throw e;
+  }
+});
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Pipeline Board on http://localhost:${PORT} — keep this running; quit from Settings or close this window.`);
+  if (openFlag) openBrowser();
+});
