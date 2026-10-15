@@ -21,6 +21,7 @@ const CACHE_MS = 10000;
 const RECENT_MS = 30 * 60 * 1000; // finished pipelines younger than this are offered to the page for notifications
 const PER_PROJECT = 50; // the window scanned every sweep; columns missing from it are looked up directly (see fallback)
 const FALLBACK_MS = 5 * 60 * 1000;
+const ISSUE_MS = 60 * 1000; // issues move slower than pipelines, so they are fetched at most once a minute
 const HISTORY = 10; // DEV deploys kept per repo: the one running now plus earlier ones, shown in the cell's drawer
 const ACTIVE = ['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'];
 const TAG = /^([a-z]+-[a-z]+)-(\d[\w.]*)$/i;
@@ -35,10 +36,17 @@ function writeConfig(cfg) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // owner-only on macOS/Linux
 }
 const sources = () => readConfig().sources ?? [];
+const issueSources = () => readConfig().issueSources ?? []; // groups/projects whose open issues are listed (often not a repo on the board)
+const issueStatuses = () => readConfig().issueStatuses ?? []; // labels used as workflow status, in order; the page groups issues by them
+const doneFrom = () => readConfig().doneFrom ?? ''; // the first status where your part is done: its due date no longer counts as late
+const myLabels = () => readConfig().myLabels ?? []; // labels that mean "yours" even without being the assignee (e.g. your initials)
+const pins = () => readConfig().pins ?? [];         // "projectId:iid" of issues you track by hand
 const hidden = () => readConfig().hidden ?? [];
 const gitlabUrl = () => (readConfig().gitlab || '').replace(/\/+$/, '');
 const envs = () => readConfig().envs ?? [];
 const devJob = () => readConfig().devJob ?? 'deploy_dev';
+// One env column gets a copy button that turns its version into the name handed on, e.g. {repo}-{version}.
+const copy = () => ({ env: readConfig().copyEnv ?? '', format: readConfig().copyFormat || '{repo}-{version}' });
 const columns = () => [devJob() ? 'DEV' : 'main', ...envs()];
 const noGitlab = () => Object.assign(new Error('Set your GitLab address in Settings first.'), { code: 'NO_GITLAB' });
 
@@ -204,6 +212,67 @@ async function listProjects(get) {
   return { projects, warnings };
 }
 
+// Open issues of every issue source, each with why it is yours (`why`, empty = not yours):
+// assigned to you, carrying one of your labels, an @mention still pending in your GitLab To-Do list, or pinned here.
+// Also fetched: the 100 latest updated (Everyone) and the unassigned ones (No owner), so nothing slips between people.
+// Never throws (the board must not fail over issues): a source that fails becomes a warning.
+let issueCache = { at: 0, data: null };
+async function openIssues(get) {
+  if (!issueSources().length) return { list: null, warnings: [] };
+  if (Date.now() - issueCache.at < ISSUE_MS) return issueCache.data;
+  const warnings = [];
+  const raw = new Map(); // "projectId:iid" -> GitLab issue
+  const add = (list) => list.forEach((i) => raw.set(`${i.project_id}:${i.iid}`, i));
+  const q = 'state=opened&order_by=updated_at&with_labels_details=true&per_page=100';
+
+  const paths = issueSources().map((s) => s.path.toLowerCase());
+  const mentioned = new Set((await get('/todos?type=Issue&state=pending&per_page=100').catch(() => []))
+    .filter((t) => ['mentioned', 'directly_addressed'].includes(t.action_name) && t.target?.state === 'opened' &&
+      paths.some((p) => `${(t.project?.path_with_namespace ?? '').toLowerCase()}/`.startsWith(`${p}/`)))
+    .map((t) => `${t.project.id}:${t.target.iid}`));
+
+  // Lists that must be complete are paged; 10 × 100 open issues per filter is plenty.
+  const every = async (p) => { const out = []; for (let n = 1; n <= 10; n++) { const b = await get(`${p}&page=${n}`); out.push(...b); if (b.length < 100) break; } return out; };
+  await Promise.all(issueSources().map(async (s) => {
+    const base = `/${s.kind}s/${s.id}/issues?${q}`;
+    try {
+      (await Promise.all([
+        get(base),
+        every(`${base}&assignee_id=None`),
+        ...(me ? [every(`${base}&assignee_username=${encodeURIComponent(me.username)}`)] : []),
+        ...myLabels().map((l) => every(`${base}&labels=${encodeURIComponent(l)}`)),
+      ])).forEach(add);
+    } catch (e) {
+      warnings.push(`Cannot read issues of ${s.kind} ${s.path} (${e.status === 404 ? 'not found or no access' : e.message}).`);
+    }
+  }));
+  // Pinned or mentioned issues outside those lists are fetched by number. A closed pin simply drops out of the list.
+  const missing = new Map();
+  for (const k of [...pins(), ...mentioned]) {
+    const [pid, iid] = k.split(':');
+    if (!raw.has(k)) missing.set(pid, [...(missing.get(pid) ?? []), iid]);
+  }
+  await Promise.all([...missing].map(([pid, iids]) =>
+    get(`/projects/${pid}/issues?${q}&${iids.map((n) => `iids[]=${n}`).join('&')}`).then(add, () => {})));
+
+  const mineLabels = myLabels().map((l) => l.toLowerCase()), pinned = new Set(pins());
+  const list = [...raw].map(([key, i]) => ({
+    key, iid: i.iid, ref: i.references?.full ?? `#${i.iid}`, title: i.title, web_url: i.web_url, updated_at: i.updated_at,
+    labels: i.labels.map((l) => ({ name: l.name, color: l.color, text: l.text_color })),
+    assignees: i.assignees.map((a) => a.name), unassigned: !i.assignees.length,
+    milestone: i.milestone?.title ?? null, due: i.due_date ?? null,
+    why: [
+      ...(i.assignees.some((a) => a.username === me?.username) ? ['assigned'] : []),
+      ...i.labels.filter((l) => mineLabels.includes(l.name.toLowerCase())).map((l) => l.name),
+      ...(mentioned.has(key) ? ['mentioned'] : []),
+      ...(pinned.has(key) ? ['pinned'] : []),
+    ],
+  }));
+  const data = { list: list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)), warnings };
+  issueCache = { at: Date.now(), data };
+  return data;
+}
+
 async function build() {
   if (!gitlabUrl()) throw noGitlab();
   const tok = token().value;
@@ -234,6 +303,7 @@ async function build() {
 
   const { projects, warnings } = await listProjects(get);
   me ??= await get('/user').then((u) => ({ username: u.username, name: u.name })).catch(() => null);
+  const issues = openIssues(get);
   const running = [];
   const finished = [];
 
@@ -283,11 +353,16 @@ async function build() {
   }));
 
   jobsCache = nextJobs;
+  const iss = await issues;
   return {
     at: new Date().toISOString(),
     columns: cols,
+    copy: copy(),
     sources: sources().map((s) => s.path),
-    warnings,
+    warnings: [...warnings, ...iss.warnings],
+    issues: iss.list,
+    issueStatuses: issueStatuses(),
+    doneFrom: doneFrom(),
     rows: rows.filter((r) => r.error || Object.keys(r.cells).length).sort((a, b) => a.name.localeCompare(b.name)),
     running: (await Promise.all(running)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
     finished: await Promise.all(finished),
@@ -313,6 +388,7 @@ function board() {
 function resetData({ token: tokenChanged = false } = {}) {
   gen++;
   cache = { at: 0, data: null };
+  issueCache = { at: 0, data: null };
   inflight = null;
   if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); me = null; }
 }
@@ -343,10 +419,12 @@ async function settingsView() {
   const check = t.value ? await checkToken(t.value) : null;
   return {
     source: t.source, hint: t.value ? `…${t.value.slice(-4)}` : null, check,
-    gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), sources: sources(), hidden: hidden(),
+    gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), copy: copy(), sources: sources(), issueSources: issueSources(), issueStatuses: issueStatuses(), doneFrom: doneFrom(), myLabels: myLabels(), hidden: hidden(),
   };
 }
 
+// The same group/project list backs two settings: repos on the board ("sources") and where issues come from.
+const listKey = (body) => (body.list === 'issues' ? 'issueSources' : 'sources');
 const routes = {
   'GET /api/board': async (req, res) => {
     try { send(res, 200, await board()); } catch (e) { send(res, 502, { error: e.message, code: e.code }); }
@@ -372,15 +450,17 @@ const routes = {
     if (!tok) return send(res, 400, { error: 'Add a token first.' });
     const s = await resolveSource(body.path, tok);
     if (s.error) return send(res, 400, s);
-    const list = sources();
+    const key = listKey(body);
+    const list = readConfig()[key] ?? [];
     if (list.some((x) => x.kind === s.kind && x.id === s.id)) return send(res, 400, { error: `${s.path} is already on the list.` });
-    writeConfig({ ...readConfig(), sources: [...list, s] });
+    writeConfig({ ...readConfig(), [key]: [...list, s] });
     resetData();
-    send(res, 200, { ok: true, added: s, sources: sources() });
+    send(res, 200, { ok: true, added: s, sources: [...list, s] });
   },
   'DELETE /api/sources': async (req, res, body) => {
-    const list = sources().filter((x) => !(x.kind === body.kind && x.id === body.id));
-    writeConfig({ ...readConfig(), sources: list });
+    const key = listKey(body);
+    const list = (readConfig()[key] ?? []).filter((x) => !(x.kind === body.kind && x.id === body.id));
+    writeConfig({ ...readConfig(), [key]: list });
     resetData();
     send(res, 200, { ok: true, sources: list });
   },
@@ -408,10 +488,27 @@ const routes = {
     }
     const job = String(body.devJob ?? '').trim();
     if (job && !/^[\w .:/-]{1,100}$/.test(job)) return send(res, 400, { error: 'That is not a valid job name.' });
+    const copyEnv = String(body.copyEnv ?? '').trim(), copyFormat = String(body.copyFormat ?? '').trim();
+    if (copyEnv && !envList.includes(copyEnv)) return send(res, 400, { error: `Copy column "${copyEnv}" is not one of the environment columns.` });
+    if (copyFormat.length > 200) return send(res, 400, { error: 'The copy format is too long.' });
+    const statuses = [...new Set((Array.isArray(body.issueStatuses) ? body.issueStatuses : []).map((s) => String(s).trim()).filter(Boolean))];
+    if (statuses.length > 20 || statuses.some((s) => s.length > 60)) return send(res, 400, { error: 'Use up to 20 status labels.' });
+    const done = String(body.doneFrom ?? '').trim();
+    if (done && !statuses.some((s) => s.toLowerCase() === done.toLowerCase())) return send(res, 400, { error: `"${done}" is not one of the status labels.` });
+    const mine = [...new Set((Array.isArray(body.myLabels) ? body.myLabels : []).map((s) => String(s).trim()).filter(Boolean))];
+    if (mine.length > 10 || mine.some((s) => s.length > 60)) return send(res, 400, { error: 'Use up to 10 of your labels.' });
     const before = readConfig();
-    writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job });
+    writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job, copyEnv, copyFormat, issueStatuses: statuses, doneFrom: done, myLabels: mine });
     resetData({ token: before.gitlab !== gitlabValue });
-    send(res, 200, { ok: true, gitlab: gitlabValue, envs: envList, devJob: job });
+    send(res, 200, { ok: true, gitlab: gitlabValue, envs: envList, devJob: job, copy: copy() });
+  },
+  'PUT /api/pins': async (req, res, body) => {
+    const key = String(body.key ?? '');
+    if (!/^\d+:\d+$/.test(key)) return send(res, 400, { error: 'Not an issue key.' });
+    const rest = pins().filter((k) => k !== key);
+    writeConfig({ ...readConfig(), pins: body.on ? [...rest, key] : rest });
+    resetData();
+    send(res, 200, { ok: true });
   },
   'POST /api/quit': async (req, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); },
 };
@@ -419,7 +516,7 @@ const routes = {
 const server = http.createServer(async (req, res) => {
   if (!LOCAL_HOSTS.includes(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
   const url = req.url.split('?')[0];
-  if (url === '/' && req.method === 'GET') {
+  if ((url === '/' || url === '/issues') && req.method === 'GET') { // one page; it shows Pipelines or My work by path
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(pageHtml());
   }
   const route = routes[`${req.method} ${url}`];

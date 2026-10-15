@@ -114,6 +114,9 @@
   .ver { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-decoration: none;
          min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ver:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .vers { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  .copy { display: grid; place-items: center; padding: 3px; border: 0; border-radius: 5px; background: none; color: var(--faint); cursor: pointer; }
+  .copy:hover, .copy:focus-visible { color: var(--text); background: var(--panel-2); }
   .behind { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn);
             font-size: 11px; font-weight: 600; }
   .detail { margin-top: 6px; }
@@ -273,6 +276,75 @@
   tr.grp td:hover { color: var(--text); }
   .chev { display: inline-block; width: 12px; margin-right: 4px; transition: transform .2s var(--ease-out); }
   tbody.collapsed .chev { transform: rotate(-90deg); }
+
+  /* Pages: one document, the path picks what shows (/ = Pipelines, /issues = My work) */
+  body[data-page="issues"] .p-pipe, body:not([data-page="issues"]) .p-iss { display: none !important; }
+  .tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); }
+  .tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; color: var(--muted);
+            text-decoration: none; font-weight: 500; transition: background-color .15s, color .15s; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+  .tabs a:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+  .count.late { background: var(--failed-bg); color: var(--failed); border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
+
+  /* Issues */
+  .seg .n { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 2px; }
+  .iss { position: relative; }
+  .iss .tt { color: inherit; text-decoration: none; }
+  .iss .tt::after { content: ''; position: absolute; inset: 0; } /* the whole row opens the issue */
+  .iss .tt:focus-visible { outline: none; }
+  .iss:has(.tt:focus-visible) { box-shadow: inset 0 0 0 2px var(--running); }
+  .why { flex: none; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600;
+         background: var(--running-bg); color: var(--running); }
+  .pin { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+         background: none; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s, background-color .15s; }
+  .iss:hover .pin, .pin:focus-visible, .pin.on { opacity: 1; }
+  .pin:hover { background: var(--panel-2); color: var(--text); }
+  .pin.on { color: var(--running); }
+  @media (hover: none) { .pin { opacity: 1; } }
+  /* Linear-style list: one tight row per issue, grouped under status headers; status chips double as filters. */
+  .iss-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .iss-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
+  .seg label { position: relative; padding: 4px 12px; border-radius: 6px; color: var(--muted); cursor: pointer; user-select: none;
+               transition: background-color .15s, color .15s; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+  .seg label:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--ring); }
+  .st-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+  .st-chips:empty { display: none; }
+  .st-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
+             background: var(--panel-2); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+  .st-chip:hover { color: var(--text); border-color: var(--line-strong); }
+  .st-chip[aria-pressed="true"] { background: var(--running-bg); color: var(--text); border-color: color-mix(in srgb, var(--running) 45%, var(--line)); }
+  .st-chip b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .st-chip.clear { border-style: dashed; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--idle); }
+  .iss-grp { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px;
+             border: 0; border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600;
+             text-align: left; cursor: pointer; }
+  .iss-grp .count { font-weight: 500; }
+  .iss-grp.collapsed .chev { transform: rotate(-90deg); }
+  .iss .due { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .iss .due.soon { color: var(--pending); font-weight: 600; }
+  .iss .due.late { color: var(--failed); font-weight: 600; }
+  .iss .due.done { color: var(--faint); }
+  .iss { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto auto 54px 26px; align-items: center; gap: 10px; min-height: 36px;
+         padding: 4px 12px; text-decoration: none; border-bottom: 1px solid var(--line); transition: background-color .12s; }
+  .iss:hover { background: var(--hover); }
+  .iss .iid { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .iss .t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .iss .tt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iss .lbls { display: flex; gap: 4px; flex: 0 100 auto; min-width: 0; overflow: hidden; }
+  .iss .ms { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .iss .when { color: var(--faint); font-size: 12px; text-align: right; white-space: nowrap; }
+  .lbl { padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; white-space: nowrap; background: var(--idle-bg); color: var(--muted); }
+  .who { display: flex; }
+  .av { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 9.5px; font-weight: 700;
+        letter-spacing: .02em; box-shadow: 0 0 0 2px var(--panel); }
+  .av + .av { margin-left: -6px; }
+  .iss-empty { padding: 18px 14px; color: var(--muted); text-align: center; }
+  @media (max-width: 640px) { .iss { grid-template-columns: 44px minmax(0, 1fr) auto auto 48px 26px; } .iss .lbls, .iss .ms { display: none; } }
   tbody.collapsed tr:not(.grp) { display: none; }
   .grp-sum { margin-left: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; }
   .grp-sum .bad { color: var(--failed); }
@@ -304,14 +376,18 @@
 <div class="wrap">
   <header>
     <h1>Pipeline Board</h1>
-    <span class="scope" id="scope"></span>
+    <nav class="tabs" aria-label="Pages">
+      <a href="/" data-page="pipelines">Pipelines</a>
+      <a href="/issues" data-page="issues">My work <span id="tabIss"></span></a>
+    </nav>
+    <span class="scope p-pipe" id="scope"></span>
     <span class="live" id="live"><i></i><span id="at">connecting…</span></span>
     <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </header>
 
-  <div class="toolbar">
+  <div class="toolbar p-pipe">
     <label class="search">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input type="search" id="q" placeholder="Search service…" aria-label="Search service">
@@ -364,12 +440,31 @@
     <span class="note" id="notifyNote"></span>
   </div>
 
-  <section>
+  <section class="p-pipe">
     <h2>Running now <span class="count" id="nrun">0</span></h2>
     <div id="running"></div>
   </section>
 
-  <section>
+  <section class="p-iss">
+    <h2>Open issues <span class="count" id="niss">0</span></h2>
+    <div class="iss-panel">
+      <div class="iss-bar">
+        <div class="seg" role="radiogroup" aria-label="Which issues">
+          <label title="Assigned to you, carrying one of your labels, @mentioning you, or pinned"><input type="radio" name="issView" value="mine" checked>Mine <span class="n" id="n-mine"></span></label>
+          <label title="Nobody assigned and not yours by label, mention or pin — skim these so nothing slips"><input type="radio" name="issView" value="unowned">No owner <span class="n" id="n-unowned"></span></label>
+          <label title="The 100 most recently updated, plus everything above"><input type="radio" name="issView" value="all">Everyone <span class="n" id="n-all"></span></label>
+        </div>
+        <label class="search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="iq" placeholder="Search title, #number, label, person…" aria-label="Search issues">
+        </label>
+      </div>
+      <div class="st-chips" id="issChips"></div>
+      <div id="issues"></div>
+    </div>
+  </section>
+
+  <section class="p-pipe">
     <h2>Latest pipeline per environment <span class="count" id="nrows">0</span></h2>
     <div class="board-wrap"><table id="board"></table></div>
   </section>
@@ -389,6 +484,11 @@
       <div class="s-row"><input type="text" id="gEnvs" spellcheck="false" placeholder="staging, prod"></div>
       <p class="s-help">A tag <code>staging-1.4.2</code> shows up as version 1.4.2 in the <b>staging</b> column. A column whose version is
         older than the one before it is flagged as behind.</p>
+      <label class="s-label" for="gCopyEnv">Copy version <span class="s-hint">— column with a copy button, and what it copies</span></label>
+      <div class="s-row"><input type="text" id="gCopyEnv" spellcheck="false" placeholder="staging" style="flex:0 1 140px">
+        <input type="text" id="gCopyFmt" spellcheck="false" placeholder="{repo}-{version}"></div>
+      <p class="s-help">Uses <code>{repo}</code> <code>{version}</code> <code>{tag}</code> <code>{env}</code> — e.g. tag <code>staging-1.4.2</code> on
+        <code>api-orders</code> copies <code>api-orders-1.4.2</code>. Leave the column empty for no button.</p>
       <label class="s-label" for="gDev">DEV deploy job <span class="s-hint">— leave empty to show a main column instead of DEV</span></label>
       <div class="s-row"><input type="text" id="gDev" spellcheck="false" placeholder="deploy_dev">
         <button type="button" class="btn" id="gSave">Save</button></div>
@@ -423,6 +523,29 @@
         <button type="button" class="btn" id="srcAdd">Add</button>
       </div>
       <div class="s-msg" id="srcMsg" role="alert"></div>
+    </div>
+
+    <div class="s-section" id="issSettings">
+      <h4>Issues <span class="s-hint">— the My work page</span></h4>
+      <p class="s-help">Groups or projects whose open issues are listed on My work — e.g. the project your team files issues in.</p>
+      <ul class="s-list" id="issList"></ul>
+      <div class="s-row">
+        <input type="text" id="issInput" spellcheck="false" placeholder="my-group/issues-project  or  https://gitlab…/group/project">
+        <button type="button" class="btn" id="issAdd">Add</button>
+      </div>
+      <div class="s-msg" id="issMsg" role="alert"></div>
+      <label class="s-label" for="gStatuses" style="margin-top:10px">Status labels <span class="s-hint">— in workflow order, comma separated</span></label>
+      <div class="s-row"><input type="text" id="gStatuses" spellcheck="false" placeholder="To Do, Doing, Review, Done"></div>
+      <p class="s-help">Issues are grouped by these labels; one carrying several sits under the furthest along. Leave empty for a plain list.</p>
+      <label class="s-label" for="gDoneFrom">Done from <span class="s-hint">— the status where your part is finished</span></label>
+      <div class="s-row"><input type="text" id="gDoneFrom" spellcheck="false" placeholder="Done"></div>
+      <p class="s-help">From this status on, a passed due date shows in grey instead of red, and the issue leaves the count on the My work tab.</p>
+      <label class="s-label" for="gMyLabels">My labels <span class="s-hint">— comma separated</span></label>
+      <div class="s-row"><input type="text" id="gMyLabels" spellcheck="false" placeholder="your initials, e.g. ABC"></div>
+      <p class="s-help">An issue with one of these labels counts as yours even when you are not the assignee. Issues that @mention you
+        (pending in your GitLab To-Do list) and ones you pin count too.</p>
+      <div class="s-msg" id="issGenMsg" role="alert"></div>
+      <div class="s-actions"><span style="flex:1"></span><button type="button" class="btn" id="gSave2">Save</button></div>
     </div>
 
     <div class="s-section">
@@ -469,6 +592,23 @@ const jobList = (js) => `<div class="jobs">${js.map((j) =>
   `<i></i><span>${esc(j.stage)}<span class="name">${esc(j.name)}</span></span><small>${dur(j.duration)}</small></a>`).join('')}</div>`;
 const info = (x) => `<div class="info"><a href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version || x.sha)}</a>` +
   ` · ${ago(x.updated_at)}${x.user ? ' · ' + esc(x.user) : ''}</div>`;
+
+// Pipelines (/) and My work (/issues) are one page sharing one data feed; switching only flips what shows, without a reload.
+const pageOf = () => (location.pathname === '/issues' ? 'issues' : 'pipelines');
+function showPage() {
+  document.body.dataset.page = pageOf();
+  document.querySelectorAll('.tabs a').forEach((a) => (a.dataset.page === pageOf() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.title = pageOf() === 'issues' ? 'My work · Pipeline Board' : 'Pipeline Board';
+}
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; // let new-tab clicks through
+  e.preventDefault();
+  if (a.dataset.page !== pageOf()) history.pushState(null, '', a.getAttribute('href'));
+  showPage();
+});
+addEventListener('popstate', showPage);
+showPage();
 
 // Settings live in this browser only; storage can be blocked, so every access is guarded.
 const store = {
@@ -537,8 +677,13 @@ function cellHtml(row, col) {
   const flash = was && was !== x.status;
   const b = behindOf(row, col);
   const behind = b ? `<div class="behind" title="${esc(b.env)} has a newer tag than ${esc(col)}">behind ${esc(b.env)} ${esc(b.version)}</div>` : '';
+  const copyText = x.version && col === data.copy?.env && data.copy.format.replace(/\{(repo|version|tag|env)\}/g,
+    (_, k) => ({ repo: row.name, version: x.version, tag: x.ref, env: col })[k]);
+  const copyBtn = copyText ? `<button type="button" class="copy" data-copy="${esc(copyText)}" title="Copy ${esc(copyText)}" aria-label="Copy ${esc(copyText)}">` +
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/>' +
+    '<path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>' : '';
   const ver = x.version
-    ?`<a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>` : '';
+    ? `<span class="vers"><a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>${copyBtn}</span>` : '';
   return `<td><div class="cell${stale ? ' stale' : ''}${flash ? ' flash' : ''}" tabindex="0" role="button" data-key="${esc(key)}">` +
     `<div class="row1">${pill(x.status)}${ver}</div>${stages(x.jobs)}${behind}` +
     `<div class="detail">${info(x)}${jobList(x.jobs)}</div></div></td>`;
@@ -553,6 +698,7 @@ function render() {
         `<a class="run" href="${esc(r.web_url)}" target="_blank"><div class="row1"><b>${esc(r.project)}</b>${pill(r.status)}</div>` +
         `<div class="meta">${esc(r.version || r.ref)}</div><div class="meta">${esc(r.user || '')}${r.user ? ' · ' : ''}started ${ago(r.created_at)}</div>${stages(r.jobs)}</a>`).join('')}</div>`
     : '<div class="empty-note">Nothing running right now.</div>');
+  renderIssues(d.issues);
 
   const q = $('q').value.trim().toLowerCase();
   const failedOnly = $('failedOnly').checked;
@@ -591,6 +737,112 @@ function render() {
   card.reattach();
   drawer.refresh();
 }
+
+/* ---------- Open issues (Linear-style list) ----------
+   Issues from the issue sources (Settings), grouped by the configured status labels in workflow order. The status chips
+   are filters (several can be on), group headers fold, and both are remembered per browser. Hidden when no source is set. */
+const storedSet = (k) => new Set((() => { try { return JSON.parse(store.get(k) || '[]'); } catch { return []; } })());
+const issFilter = storedSet('issFilter'), issCollapsed = storedSet('issCollapsed');
+const issView = () => document.querySelector('input[name=issView]:checked').value;
+const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c ?? '') ? c : null);
+const lbl = (l) => `<span class="lbl"${hex(l.color) ? ` style="background:${l.color};color:${hex(l.text) ?? '#fff'}"` : ''}>${esc(l.name)}</span>`;
+const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const hue = (n) => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const avatar = (n) => `<span class="av" style="background:hsl(${hue(n)} 45% 42%)" title="${esc(n)}">${esc(initials(n))}</span>`;
+// Due date (YYYY-MM-DD, a calendar day): red once past, amber today or within 2 days — unless your part is done
+// (status at or past "done from"), then it is only shown, in grey, so the red stays for what still needs you.
+const daysTo = (due) => Math.round((new Date(`${due}T00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+function dueHtml(due, done) {
+  if (!due) return '<span class="due"></span>';
+  const days = daysTo(due);
+  const date = new Date(`${due}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const text = done ? date : days < 0 ? `${-days}d overdue` : days === 0 ? 'Due today' : `Due ${date}`;
+  return `<span class="due${done ? ' done' : days < 0 ? ' late' : days <= 2 ? ' soon' : ''}" title="Due ${esc(due)}">${text}</span>`;
+}
+const VIEWS = { // what each tab of My work lists, and what it says when empty
+  mine: { test: (i) => i.why.length, empty: 'Nothing on your plate. 🎉' },
+  unowned: { test: (i) => i.unassigned && !i.why.length, empty: 'Every open issue has an owner.' },
+  all: { test: () => true, empty: 'No open issues.' },
+};
+const pinPath = 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z';
+function renderIssues(list) {
+  if (!list) {
+    for (const id of ['issChips', 'tabIss']) setHtml(id, '');
+    setHtml('issues', '<div class="iss-empty">Add where issues come from in ⚙ Settings → Issues.</div>');
+    return;
+  }
+  const statuses = data.issueStatuses ?? [];
+  const lower = statuses.map((s) => s.toLowerCase());
+  const doneAt = data.doneFrom ? lower.indexOf(data.doneFrom.toLowerCase()) : -1;
+  const statusOf = (i) => Math.max(-1, ...i.labels.map((l) => lower.indexOf(l.name.toLowerCase()))); // furthest along; -1 = none
+  const isDone = (i) => doneAt >= 0 && statusOf(i) >= doneAt;
+  const colour = new Map(list.flatMap((i) => i.labels.map((l) => [l.name.toLowerCase(), hex(l.color)])));
+
+  // The tab badge counts your issues not done yet, red when one of them is overdue — visible from the Pipelines page too.
+  const todo = list.filter((i) => i.why.length && !isDone(i));
+  const late = todo.some((i) => i.due && daysTo(i.due) < 0);
+  setHtml('tabIss', todo.length ? `<span class="count${late ? ' late' : ''}" title="${todo.length} not done yet${late ? ', some overdue' : ''}">${todo.length}</span>` : '');
+  for (const [v, { test }] of Object.entries(VIEWS)) $(`n-${v}`).textContent = list.filter(test).length;
+
+  const view = VIEWS[issView()];
+  const q = $('iq').value.trim().toLowerCase();
+  const byDue = (a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.updated_at.localeCompare(a.updated_at);
+  const base = list.filter((i) => view.test(i) &&
+    (!q || `#${i.iid} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.assignees.join(' ')} ${i.milestone ?? ''}`.toLowerCase().includes(q)));
+
+  const groups = (statuses.length ? [...statuses.map((name, k) => ({ k, name })), { k: -1, name: 'No status' }] : [{ k: -1, name: null }])
+    .map((g) => ({ ...g, items: base.filter((i) => statusOf(i) === g.k).sort(byDue), dot: colour.get(g.name?.toLowerCase()) }))
+    .filter((g) => g.items.length);
+  const picked = groups.filter((g) => issFilter.has(g.name));
+  const shown = picked.length ? picked : groups;
+  const dot = (g) => `<span class="dot"${g.dot ? ` style="background:${g.dot}"` : ''}></span>`;
+
+  $('niss').textContent = shown.reduce((n, g) => n + g.items.length, 0);
+  setHtml('issChips', statuses.length && groups.length ? groups.map((g) =>
+    `<button type="button" class="st-chip" data-g="${esc(g.name)}" aria-pressed="${issFilter.has(g.name)}">${dot(g)}${esc(g.name)} <b>${g.items.length}</b></button>`).join('') +
+    (picked.length ? '<button type="button" class="st-chip clear" data-clear="1">Show all</button>' : '') : '');
+  // The title link stretches over the whole row (CSS), so the pin button can sit inside without nesting it in a link.
+  const row = (i) => {
+    const pinned = i.why.includes('pinned');
+    return `<div class="iss"><span class="iid">#${esc(i.iid)}</span><span class="t">` +
+      `<a class="tt" href="${esc(i.web_url)}" target="_blank" title="${esc(i.ref)} · ${esc(i.title)}">${esc(i.title)}</a>` +
+      `${i.why.includes('mentioned') ? '<span class="why" title="You were @mentioned (pending in your GitLab To-Do list)">@you</span>' : ''}` +
+      `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map(lbl).join('')}</span></span>` +
+      `${dueHtml(i.due, isDone(i))}<span class="ms">${i.milestone ? `⚑ ${esc(i.milestone)}` : ''}</span><span class="who">${i.assignees.slice(0, 3).map(avatar).join('')}</span>` +
+      `<span class="when">${ago(i.updated_at).replace(' ago', '')}</span>` +
+      `<button type="button" class="pin${pinned ? ' on' : ''}" data-key="${esc(i.key)}" aria-pressed="${pinned}" title="${pinned ? 'Unpin' : 'Pin to Mine'}" aria-label="${pinned ? 'Unpin' : 'Pin'} #${esc(i.iid)}">` +
+      `<svg width="14" height="14" viewBox="0 0 24 24" fill="${pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${pinPath}"/></svg></button></div>`;
+  };
+  setHtml('issues', shown.length
+    ? `<div class="issues">${shown.map((g) => (g.name === null ? '' :
+        `<button type="button" class="iss-grp${issCollapsed.has(g.name) ? ' collapsed' : ''}" data-g="${esc(g.name)}" aria-expanded="${!issCollapsed.has(g.name)}">` +
+        `<span class="chev">▾</span>${dot(g)}${esc(g.name)} <span class="count">${g.items.length}</span></button>`) +
+        (issCollapsed.has(g.name) ? '' : g.items.map(row).join(''))).join('')}</div>`
+    : `<div class="iss-empty">${q ? 'No issue matches the search.' : view.empty}</div>`);
+}
+const toggleIn = (set, key, k) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, JSON.stringify([...set])); if (data) renderIssues(data.issues); };
+$('issChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.st-chip');
+  if (!b) return;
+  if (b.dataset.clear) { issFilter.clear(); store.set('issFilter', '[]'); if (data) renderIssues(data.issues); } else toggleIn(issFilter, 'issFilter', b.dataset.g);
+});
+$('issues').addEventListener('click', async (e) => {
+  const g = e.target.closest('.iss-grp');
+  if (g) return toggleIn(issCollapsed, 'issCollapsed', g.dataset.g);
+  const b = e.target.closest('.pin');
+  if (!b) return;
+  // Shown at once; the server keeps the pin in the config and fetches the issue even when it leaves the other lists.
+  const i = data.issues.find((x) => x.key === b.dataset.key);
+  const on = !i.why.includes('pinned');
+  i.why = on ? [...i.why, 'pinned'] : i.why.filter((w) => w !== 'pinned');
+  renderIssues(data.issues);
+  const r = await fetch('/api/pins', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: i.key, on }) }).catch(() => null);
+  toast(r?.ok ? `${on ? 'Pinned' : 'Unpinned'} #${i.iid}` : 'Could not save the pin', r?.ok ? 'good' : 'bad', 2500);
+});
+document.querySelectorAll('input[name=issView]').forEach((r) => {
+  r.checked = r.value === (store.get('issView') ?? 'mine');
+  r.addEventListener('change', () => { store.set('issView', r.value); if (data) renderIssues(data.issues); });
+});
 
 // Rebuilding a table that didn't change makes the page flicker and drops whatever is under the mouse, so skip it.
 const lastHtml = {};
@@ -687,6 +939,11 @@ const card = (() => {
   };
 })();
 
+$('board').addEventListener('click', (e) => {
+  const b = e.target.closest('button.copy');
+  if (b) navigator.clipboard.writeText(b.dataset.copy).then(() => toast(`Copied ${b.dataset.copy}`, 'good', 2500), () => toast('Could not copy', 'bad'));
+});
+
 /* ---------- Drawer: click (or Enter) on a cell pins its details ---------- */
 const drawer = (() => {
   let key = null;
@@ -728,11 +985,11 @@ const drawer = (() => {
   };
   $('board').addEventListener('click', (e) => {
     const cellEl = e.target.closest('.cell');
-    if (cellEl && !e.target.closest('a')) open(cellEl.dataset.key);
+    if (cellEl && !e.target.closest('a, button')) open(cellEl.dataset.key);
   });
   $('board').addEventListener('keydown', (e) => {
     const cellEl = e.target.closest('.cell');
-    if (cellEl && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(cellEl.dataset.key); }
+    if (cellEl && !e.target.closest('a, button') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(cellEl.dataset.key); }
   });
   $('scrim').addEventListener('click', close);
   $('dClose').addEventListener('click', close);
@@ -793,16 +1050,24 @@ const settings = (() => {
       const s = await (await fetch('/api/settings')).json();
       $('sCreate').hidden = !s.gitlab;
       if (s.gitlab) $('sCreate').href = `${s.gitlab}/-/user_settings/personal_access_tokens?name=pipeline-board&scopes=read_api,read_user`;
+      if (!document.activeElement?.closest?.('#issSettings')) { // don't overwrite what is being typed
+        $('gStatuses').value = s.issueStatuses.join(', ');
+        $('gDoneFrom').value = s.doneFrom;
+        $('gMyLabels').value = s.myLabels.join(', ');
+      }
       if (document.activeElement?.closest?.('.s-section.first') == null) { // don't overwrite what is being typed
         $('gUrl').value = s.gitlab;
         $('gEnvs').value = s.envs.join(', ');
         $('gDev').value = s.devJob;
+        $('gCopyEnv').value = s.copy.env;
+        $('gCopyFmt').value = s.copy.format;
       }
       const d = describe(s);
       $('sStatus').className = `s-status ${d.cls}`;
       $('sStatus').innerHTML = d.html;
       $('sRemove').hidden = s.source !== 'saved';
       drawSources(s.sources);
+      drawSources(s.issueSources, 'iss');
       drawHidden(s.hidden);
     } catch {
       $('sStatus').className = 's-status bad';
@@ -858,30 +1123,32 @@ const settings = (() => {
     .then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
   const note = (id, kind, text) => { $(id).className = `s-msg ${kind}`; $(id).textContent = text; };
   let hiddenList = [];
-  function drawSources(list) {
-    $('srcList').innerHTML = list.length ? list.map((s) =>
+  // Two group/project lists share these helpers: p = 'src' (repos on the board) or 'iss' (where issues come from).
+  const listOf = (p) => (p === 'iss' ? 'issues' : 'sources');
+  function drawSources(list, p = 'src') {
+    $(`${p}List`).innerHTML = list.length ? list.map((s) =>
       `<li><span class="kind ${esc(s.kind)}">${esc(s.kind)}</span><span>${esc(s.path)}</span>` +
       `<button type="button" class="rm" data-kind="${esc(s.kind)}" data-id="${esc(s.id)}" title="Remove ${esc(s.path)}" aria-label="Remove ${esc(s.path)}">×</button></li>`).join('')
-      : '<li><span class="s-help" style="margin:0">No repositories yet — add a group or a project below.</span></li>';
+      : `<li><span class="s-help" style="margin:0">${p === 'iss' ? 'No issue sources — the issues list stays hidden.' : 'No repositories yet — add a group or a project below.'}</span></li>`;
   }
   function drawHidden(list) {
     hiddenList = list;
     $('hidList').innerHTML = list.map((h) =>
       `<span class="chip">${esc(h)}<button type="button" class="rm" data-h="${esc(h)}" title="Show again" aria-label="Show ${esc(h)} again">×</button></span>`).join('');
   }
-  async function addSource() {
-    const value = $('srcInput').value.trim();
+  async function addSource(p) {
+    const value = $(`${p}Input`).value.trim();
     if (!value) return;
-    $('srcAdd').disabled = true;
-    note('srcMsg', '', '');
+    $(`${p}Add`).disabled = true;
+    note(`${p}Msg`, '', '');
     try {
-      const r = await api('POST', '/api/sources', { path: value });
-      if (!r.ok) { note('srcMsg', 'bad', r.error); return; }
-      $('srcInput').value = '';
-      drawSources(r.sources);
+      const r = await api('POST', '/api/sources', { path: value, list: listOf(p) });
+      if (!r.ok) { note(`${p}Msg`, 'bad', r.error); return; }
+      $(`${p}Input`).value = '';
+      drawSources(r.sources, p);
       toast(`Added ${r.added.kind} ${r.added.path}`, 'good');
       tick();
-    } finally { $('srcAdd').disabled = false; }
+    } finally { $(`${p}Add`).disabled = false; }
   }
   async function saveHidden(list, message) {
     const r = await api('PUT', '/api/hidden', { hidden: list });
@@ -895,25 +1162,31 @@ const settings = (() => {
   async function saveGeneral() {
     const r = await api('PUT', '/api/general', {
       gitlab: $('gUrl').value, envs: $('gEnvs').value.split(/[,\s]+/).filter(Boolean), devJob: $('gDev').value,
+      copyEnv: $('gCopyEnv').value, copyFormat: $('gCopyFmt').value, issueStatuses: $('gStatuses').value.split(','),
+      doneFrom: $('gDoneFrom').value, myLabels: $('gMyLabels').value.split(','),
     });
-    if (!r.ok) { note('gMsg', 'bad', r.error); return; }
+    if (!r.ok) { note('gMsg', 'bad', r.error); note('issGenMsg', 'bad', r.error); return; }
     note('gMsg', '', '');
+    note('issGenMsg', '', '');
     toast('Saved', 'good', 2500);
     load();
     tick();
   }
   $('gSave').addEventListener('click', saveGeneral);
-  ['gUrl', 'gEnvs', 'gDev'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveGeneral(); } }));
-  $('srcAdd').addEventListener('click', addSource);
-  $('srcInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSource(); } });
-  $('srcList').addEventListener('click', async (e) => {
-    const b = e.target.closest('.rm');
-    if (!b) return;
-    const r = await api('DELETE', '/api/sources', { kind: b.dataset.kind, id: +b.dataset.id });
-    drawSources(r.sources);
-    toast('Removed from the board', 'warn', 3000);
-    tick();
-  });
+  $('gSave2').addEventListener('click', saveGeneral);
+  ['gUrl', 'gEnvs', 'gCopyEnv', 'gCopyFmt', 'gDev', 'gStatuses', 'gDoneFrom', 'gMyLabels'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveGeneral(); } }));
+  for (const p of ['src', 'iss']) {
+    $(`${p}Add`).addEventListener('click', () => addSource(p));
+    $(`${p}Input`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSource(p); } });
+    $(`${p}List`).addEventListener('click', async (e) => {
+      const b = e.target.closest('.rm');
+      if (!b) return;
+      const r = await api('DELETE', '/api/sources', { kind: b.dataset.kind, id: +b.dataset.id, list: listOf(p) });
+      drawSources(r.sources, p);
+      toast('Removed from the board', 'warn', 3000);
+      tick();
+    });
+  }
   const addHidden = async () => {
     const v = $('hidInput').value.trim();
     if (v && await saveHidden([...hiddenList, v], `Hidden: ${v}`)) $('hidInput').value = '';
@@ -981,6 +1254,7 @@ async function tick() {
 
 let timer;
 pref('q', '', render);
+pref('iq', '', render);
 pref('failedOnly', false, render);
 pref('dim', '7', render);
 pref('sort', 'name', render);
