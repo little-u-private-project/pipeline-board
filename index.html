@@ -219,15 +219,15 @@
   button.btn { font: inherit; cursor: pointer; }
 
   /* Settings dialog */
-  #settings { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
+  :is(#settings, #srcDlg) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
               background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
-  #settings[open] { animation: pop .22s var(--ease-out); }
-  #settings::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
-  #settings form { padding: 18px 20px 20px; }
+  :is(#settings, #srcDlg)[open] { animation: pop .22s var(--ease-out); }
+  :is(#settings, #srcDlg)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
+  :is(#settings, #srcDlg) form { padding: 18px 20px 20px; }
   .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .s-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
-  #settings .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-  #settings .x:hover { background: var(--hover); color: var(--text); }
+  :is(#settings, #srcDlg) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  :is(#settings, #srcDlg) .x:hover { background: var(--hover); color: var(--text); }
   .s-status { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; margin-bottom: 14px; }
   .s-status b { font-weight: 600; }
   .s-status.ok { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
@@ -249,7 +249,7 @@
   .s-actions { display: flex; gap: 8px; align-items: center; }
   .s-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
   .s-hint { font-weight: 400; color: var(--faint); }
-  #settings { max-height: calc(100vh - 32px); }
+  :is(#settings, #srcDlg) { max-height: calc(100vh - 32px); }
   .s-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .s-section h4 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
   .s-section .s-help { margin: 2px 0 10px; }
@@ -280,14 +280,17 @@
   /* Pages: one document, the path picks what shows (/ = Pipelines, /issues = My work) */
   body[data-page="issues"] .p-pipe, body:not([data-page="issues"]) .p-iss { display: none !important; }
   .tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); }
-  .tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; color: var(--muted);
+  .tabs > * { display: inline-flex; border: 0; background: none; font: inherit; cursor: pointer; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; color: var(--muted);
             text-decoration: none; font-weight: 500; transition: background-color .15s, color .15s; }
-  .tabs a:hover { color: var(--text); }
-  .tabs a[aria-current="page"] { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
-  .tabs a:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+  .tabs > :hover { color: var(--text); }
+  .tabs > [aria-current] { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+  .tabs > :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
   .count.late { background: var(--failed-bg); color: var(--failed); border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
 
   /* Issues */
+  .src-bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .src-bar .tabs { flex: 0 1 auto; flex-wrap: wrap; }
+  .src-bar .icon-btn { margin-left: auto; }
   .seg .n { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 2px; }
   .iss { position: relative; }
   .iss .tt { color: inherit; text-decoration: none; }
@@ -448,6 +451,12 @@
   <section class="p-iss">
     <h2>Open issues <span class="count" id="niss">0</span></h2>
     <div class="iss-panel">
+      <div class="src-bar">
+        <nav class="tabs" id="srcTabs" aria-label="Projects"></nav>
+        <button class="icon-btn" id="srcGear" title="Settings for this project" aria-label="Settings for this project">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
       <div class="iss-bar">
         <div class="seg" role="radiogroup" aria-label="Which issues">
           <label title="Assigned to you, carrying one of your labels, @mentioning you, or pinned"><input type="radio" name="issView" value="mine" checked>Mine <span class="n" id="n-mine"></span></label>
@@ -534,18 +543,7 @@
         <button type="button" class="btn" id="issAdd">Add</button>
       </div>
       <div class="s-msg" id="issMsg" role="alert"></div>
-      <label class="s-label" for="gStatuses" style="margin-top:10px">Status labels <span class="s-hint">— in workflow order, comma separated</span></label>
-      <div class="s-row"><input type="text" id="gStatuses" spellcheck="false" placeholder="To Do, Doing, Review, Done"></div>
-      <p class="s-help">Issues are grouped by these labels; one carrying several sits under the furthest along. Leave empty for a plain list.</p>
-      <label class="s-label" for="gDoneFrom">Done from <span class="s-hint">— the status where your part is finished</span></label>
-      <div class="s-row"><input type="text" id="gDoneFrom" spellcheck="false" placeholder="Done"></div>
-      <p class="s-help">From this status on, a passed due date shows in grey instead of red, and the issue leaves the count on the My work tab.</p>
-      <label class="s-label" for="gMyLabels">My labels <span class="s-hint">— comma separated</span></label>
-      <div class="s-row"><input type="text" id="gMyLabels" spellcheck="false" placeholder="your initials, e.g. ABC"></div>
-      <p class="s-help">An issue with one of these labels counts as yours even when you are not the assignee. Issues that @mention you
-        (pending in your GitLab To-Do list) and ones you pin count too.</p>
-      <div class="s-msg" id="issGenMsg" role="alert"></div>
-      <div class="s-actions"><span style="flex:1"></span><button type="button" class="btn" id="gSave2">Save</button></div>
+      <p class="s-help" style="margin-top:8px">Each one gets its own tab on My work; its status labels and your labels are set from the ⚙ on that tab.</p>
     </div>
 
     <div class="s-section">
@@ -562,6 +560,34 @@
     <div class="s-section s-foot">
       <span class="s-help" style="margin:0">Pipeline Board keeps running in the background while it is open.</span>
       <button type="button" class="btn danger" id="sQuit">Quit app</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="srcDlg" aria-labelledby="sdTitle">
+  <form method="dialog" id="sdForm">
+    <div class="s-head">
+      <div><h3 id="sdTitle"></h3><a class="s-help" id="sdLink" target="_blank" style="margin:0">Open issues in GitLab ↗</a></div>
+      <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
+    </div>
+    <div class="s-section first">
+      <label class="s-label" for="sdName">Name <span class="s-hint">— shown on the tab</span></label>
+      <div class="s-row"><input type="text" id="sdName" maxlength="40" spellcheck="false"></div>
+      <p class="s-help">Leave empty to use the last part of the path.</p>
+      <label class="s-label" for="sdStatuses">Status labels <span class="s-hint">— in workflow order, comma separated</span></label>
+      <div class="s-row"><input type="text" id="sdStatuses" spellcheck="false" placeholder="To Do, Doing, Review, Done"></div>
+      <div class="s-row" style="margin-top:6px"><select id="sdBoard" aria-label="Fill from an issue board"><option value="">Fill from a GitLab board…</option></select></div>
+      <p class="s-help">Issues are grouped by these labels; one carrying several sits under the furthest along. Leave empty for a plain list.</p>
+      <label class="s-label" for="sdDone">Done from <span class="s-hint">— the status where your part is finished</span></label>
+      <div class="s-row"><input type="text" id="sdDone" list="sdDoneList" spellcheck="false" placeholder="e.g. Done Dev"><datalist id="sdDoneList"></datalist></div>
+      <p class="s-help">From this status on, a passed due date shows in grey instead of red, and the issue leaves your pending count.</p>
+      <label class="s-label" for="sdMine">My labels <span class="s-hint">— comma separated</span></label>
+      <div class="s-row"><input type="text" id="sdMine" spellcheck="false" placeholder="your initials in this project, e.g. uDEV-ABC"></div>
+      <p class="s-help">An issue with one of these labels counts as yours even when you are not the assignee. Issues that @mention you
+        (pending in your GitLab To-Do list) and ones you pin count too.</p>
+      <div class="s-msg" id="sdMsg" role="alert"></div>
+      <div class="s-actions"><span style="flex:1"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button type="button" class="btn primary" id="sdSave">Save</button></div>
     </div>
   </form>
 </dialog>
@@ -765,23 +791,37 @@ const VIEWS = { // what each tab of My work lists, and what it says when empty
   all: { test: () => true, empty: 'No open issues.' },
 };
 const pinPath = 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z';
-function renderIssues(list) {
-  if (!list) {
-    for (const id of ['issChips', 'tabIss']) setHtml(id, '');
-    setHtml('issues', '<div class="iss-empty">Add where issues come from in ⚙ Settings → Issues.</div>');
+// Each issue source has its own workflow labels, so status, "done" and grouping are worked out per source.
+function workflow(src) {
+  const lower = src.statuses.map((s) => s.toLowerCase());
+  const doneAt = src.doneFrom ? lower.indexOf(src.doneFrom.toLowerCase()) : -1;
+  const statusOf = (i) => Math.max(-1, ...i.labels.map((l) => lower.indexOf(l.name.toLowerCase()))); // furthest along; -1 = none
+  return { statuses: src.statuses, lower, statusOf, isDone: (i) => doneAt >= 0 && statusOf(i) >= doneAt };
+}
+const badge = (n, late, what) => (n ? `<span class="count${late ? ' late' : ''}" title="${n} ${what} not done yet${late ? ', some overdue' : ''}">${n}</span>` : '');
+const srcName = (s) => s.name || s.path.split('/').pop();
+const activeSrc = () => data.issueSources.find((s) => s.key === store.get('issSrc')) ?? data.issueSources[0];
+function renderIssues(all) {
+  $('srcGear').hidden = !all;
+  if (!all) {
+    for (const id of ['issChips', 'tabIss', 'srcTabs']) setHtml(id, '');
+    setHtml('issues', '<div class="iss-empty">Add a project to take issues from in ⚙ Settings → Issues.</div>');
     return;
   }
-  const statuses = data.issueStatuses ?? [];
-  const lower = statuses.map((s) => s.toLowerCase());
-  const doneAt = data.doneFrom ? lower.indexOf(data.doneFrom.toLowerCase()) : -1;
-  const statusOf = (i) => Math.max(-1, ...i.labels.map((l) => lower.indexOf(l.name.toLowerCase()))); // furthest along; -1 = none
-  const isDone = (i) => doneAt >= 0 && statusOf(i) >= doneAt;
-  const colour = new Map(list.flatMap((i) => i.labels.map((l) => [l.name.toLowerCase(), hex(l.color)])));
+  // Your issues not done yet, per project tab and summed on the My work tab (red when one is overdue), visible from Pipelines too.
+  const pending = data.issueSources.map((s) => {
+    const { isDone } = workflow(s);
+    const todo = all.filter((i) => i.src === s.key && i.why.length && !isDone(i));
+    return { s, n: todo.length, late: todo.some((i) => i.due && daysTo(i.due) < 0) };
+  });
+  setHtml('tabIss', badge(pending.reduce((n, p) => n + p.n, 0), pending.some((p) => p.late), 'issues'));
+  const src = activeSrc();
+  setHtml('srcTabs', pending.map(({ s, n, late }) => `<button type="button" data-src="${esc(s.key)}" title="${esc(s.path)}"` +
+    `${s === src ? ' aria-current="true"' : ''}>${esc(srcName(s))}${badge(n, late, 'issues')}</button>`).join(''));
 
-  // The tab badge counts your issues not done yet, red when one of them is overdue — visible from the Pipelines page too.
-  const todo = list.filter((i) => i.why.length && !isDone(i));
-  const late = todo.some((i) => i.due && daysTo(i.due) < 0);
-  setHtml('tabIss', todo.length ? `<span class="count${late ? ' late' : ''}" title="${todo.length} not done yet${late ? ', some overdue' : ''}">${todo.length}</span>` : '');
+  const list = all.filter((i) => i.src === src.key);
+  const { statuses, lower, statusOf, isDone } = workflow(src);
+  const colour = new Map(list.flatMap((i) => i.labels.map((l) => [l.name.toLowerCase(), hex(l.color)])));
   for (const [v, { test }] of Object.entries(VIEWS)) $(`n-${v}`).textContent = list.filter(test).length;
 
   const view = VIEWS[issView()];
@@ -839,6 +879,56 @@ $('issues').addEventListener('click', async (e) => {
   const r = await fetch('/api/pins', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: i.key, on }) }).catch(() => null);
   toast(r?.ok ? `${on ? 'Pinned' : 'Unpinned'} #${i.iid}` : 'Could not save the pin', r?.ok ? 'good' : 'bad', 2500);
 });
+$('srcTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-src]');
+  if (b) { store.set('issSrc', b.dataset.src); renderIssues(data.issues); }
+});
+
+/* ---------- ⚙ of a project tab: its own status labels, "done from" and your labels ---------- */
+const srcDlg = (() => {
+  const dlg = $('srcDlg');
+  let src = null, boards = [];
+  const csv = (id) => $(id).value.split(',').map((s) => s.trim()).filter(Boolean);
+  const fillDone = () => { $('sdDoneList').innerHTML = csv('sdStatuses').map((s) => `<option value="${esc(s)}">`).join(''); };
+  async function open() {
+    src = activeSrc();
+    $('sdTitle').textContent = src.path;
+    $('sdLink').href = `${data.gitlab ?? ''}/${src.kind === 'group' ? 'groups/' : ''}${src.path}/-/issues`;
+    $('sdName').value = src.name;
+    $('sdName').placeholder = src.path.split('/').pop();
+    $('sdStatuses').value = src.statuses.join(', ');
+    $('sdDone').value = src.doneFrom;
+    $('sdMine').value = src.myLabels.join(', ');
+    $('sdMsg').textContent = '';
+    fillDone();
+    $('sdBoard').innerHTML = '<option value="">Loading boards…</option>';
+    dlg.showModal();
+    // The project's issue boards already list its workflow columns in order, so one pick fills the status labels.
+    const r = await fetch(`/api/boards?src=${encodeURIComponent(src.key)}`).then((x) => x.json()).catch(() => ({}));
+    boards = r.boards ?? [];
+    $('sdBoard').innerHTML = `<option value="">${boards.length ? 'Fill from a GitLab board…' : 'No issue boards with label columns'}</option>` +
+      boards.map((b, k) => `<option value="${k}">${esc(b.name)} — ${esc(b.labels.join(' › '))}</option>`).join('');
+  }
+  $('sdBoard').addEventListener('change', () => {
+    const b = boards[$('sdBoard').value];
+    if (b) { $('sdStatuses').value = b.labels.join(', '); fillDone(); }
+  });
+  $('sdStatuses').addEventListener('input', fillDone);
+  $('sdSave').addEventListener('click', async () => {
+    const r = await fetch('/api/issue-source', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: src.kind, id: src.id, name: $('sdName').value, statuses: csv('sdStatuses'), doneFrom: $('sdDone').value, myLabels: csv('sdMine') }) })
+      .then(async (x) => ({ ok: x.ok, ...(await x.json()) })).catch(() => ({ ok: false, error: 'Could not reach the board server.' }));
+    if (!r.ok) { $('sdMsg').className = 's-msg bad'; $('sdMsg').textContent = r.error; return; }
+    dlg.close();
+    toast(`Saved ${$('sdName').value.trim() || srcName(src)}`, 'good', 2500);
+    tick();
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // click on the backdrop
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('sdSave').click(); } });
+  $('srcGear').addEventListener('click', () => data?.issueSources?.length && open());
+  return { isOpen: () => dlg.open };
+})();
+
 document.querySelectorAll('input[name=issView]').forEach((r) => {
   r.checked = r.value === (store.get('issView') ?? 'mine');
   r.addEventListener('change', () => { store.set('issView', r.value); if (data) renderIssues(data.issues); });
@@ -1050,11 +1140,6 @@ const settings = (() => {
       const s = await (await fetch('/api/settings')).json();
       $('sCreate').hidden = !s.gitlab;
       if (s.gitlab) $('sCreate').href = `${s.gitlab}/-/user_settings/personal_access_tokens?name=pipeline-board&scopes=read_api,read_user`;
-      if (!document.activeElement?.closest?.('#issSettings')) { // don't overwrite what is being typed
-        $('gStatuses').value = s.issueStatuses.join(', ');
-        $('gDoneFrom').value = s.doneFrom;
-        $('gMyLabels').value = s.myLabels.join(', ');
-      }
       if (document.activeElement?.closest?.('.s-section.first') == null) { // don't overwrite what is being typed
         $('gUrl').value = s.gitlab;
         $('gEnvs').value = s.envs.join(', ');
@@ -1162,19 +1247,16 @@ const settings = (() => {
   async function saveGeneral() {
     const r = await api('PUT', '/api/general', {
       gitlab: $('gUrl').value, envs: $('gEnvs').value.split(/[,\s]+/).filter(Boolean), devJob: $('gDev').value,
-      copyEnv: $('gCopyEnv').value, copyFormat: $('gCopyFmt').value, issueStatuses: $('gStatuses').value.split(','),
-      doneFrom: $('gDoneFrom').value, myLabels: $('gMyLabels').value.split(','),
+      copyEnv: $('gCopyEnv').value, copyFormat: $('gCopyFmt').value,
     });
-    if (!r.ok) { note('gMsg', 'bad', r.error); note('issGenMsg', 'bad', r.error); return; }
+    if (!r.ok) { note('gMsg', 'bad', r.error); return; }
     note('gMsg', '', '');
-    note('issGenMsg', '', '');
     toast('Saved', 'good', 2500);
     load();
     tick();
   }
   $('gSave').addEventListener('click', saveGeneral);
-  $('gSave2').addEventListener('click', saveGeneral);
-  ['gUrl', 'gEnvs', 'gCopyEnv', 'gCopyFmt', 'gDev', 'gStatuses', 'gDoneFrom', 'gMyLabels'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveGeneral(); } }));
+  ['gUrl', 'gEnvs', 'gCopyEnv', 'gCopyFmt', 'gDev'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveGeneral(); } }));
   for (const p of ['src', 'iss']) {
     $(`${p}Add`).addEventListener('click', () => addSource(p));
     $(`${p}Input`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSource(p); } });

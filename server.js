@@ -36,11 +36,12 @@ function writeConfig(cfg) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // owner-only on macOS/Linux
 }
 const sources = () => readConfig().sources ?? [];
-const issueSources = () => readConfig().issueSources ?? []; // groups/projects whose open issues are listed (often not a repo on the board)
-const issueStatuses = () => readConfig().issueStatuses ?? []; // labels used as workflow status, in order; the page groups issues by them
-const doneFrom = () => readConfig().doneFrom ?? ''; // the first status where your part is done: its due date no longer counts as late
-const myLabels = () => readConfig().myLabels ?? []; // labels that mean "yours" even without being the assignee (e.g. your initials)
-const pins = () => readConfig().pins ?? [];         // "projectId:iid" of issues you track by hand
+// Groups/projects whose open issues are listed on My work (often not a repo on the board). Labels differ per project,
+// so each carries its own: statuses (workflow-status labels, in order), doneFrom (the first status where your part is
+// done: its due date no longer counts as late) and myLabels (labels that mean "yours" without being the assignee).
+const issueSources = () => (readConfig().issueSources ?? [])
+  .map((s) => ({ name: '', statuses: [], doneFrom: '', myLabels: [], ...s, key: `${s.kind}:${s.id}` }));
+const pins = () => readConfig().pins ?? []; // "projectId:iid" of issues you track by hand
 const hidden = () => readConfig().hidden ?? [];
 const gitlabUrl = () => (readConfig().gitlab || '').replace(/\/+$/, '');
 const envs = () => readConfig().envs ?? [];
@@ -212,35 +213,38 @@ async function listProjects(get) {
   return { projects, warnings };
 }
 
-// Open issues of every issue source, each with why it is yours (`why`, empty = not yours):
-// assigned to you, carrying one of your labels, an @mention still pending in your GitLab To-Do list, or pinned here.
-// Also fetched: the 100 latest updated (Everyone) and the unassigned ones (No owner), so nothing slips between people.
-// Never throws (the board must not fail over issues): a source that fails becomes a warning.
+// Open issues of every issue source, each tagged with its source (`src`) and why it is yours (`why`, empty = not
+// yours): assigned to you, carrying one of that source's "my labels", an @mention still pending in your GitLab To-Do
+// list, or pinned here. Also fetched: the 100 latest updated (Everyone) and the unassigned ones (No owner), so nothing
+// slips between people. Never throws (the board must not fail over issues): a source that fails becomes a warning.
 let issueCache = { at: 0, data: null };
 async function openIssues(get) {
-  if (!issueSources().length) return { list: null, warnings: [] };
+  const srcs = issueSources();
+  if (!srcs.length) return { list: null, warnings: [] };
   if (Date.now() - issueCache.at < ISSUE_MS) return issueCache.data;
   const warnings = [];
   const raw = new Map(); // "projectId:iid" -> GitLab issue
   const add = (list) => list.forEach((i) => raw.set(`${i.project_id}:${i.iid}`, i));
   const q = 'state=opened&order_by=updated_at&with_labels_details=true&per_page=100';
+  // The source an issue (or To-Do) belongs to, by project path; the most specific source wins when a group holds a listed project.
+  const srcOf = (projectPath) => srcs.filter((s) => `${projectPath.toLowerCase()}/`.startsWith(`${s.path.toLowerCase()}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
 
-  const paths = issueSources().map((s) => s.path.toLowerCase());
   const mentioned = new Set((await get('/todos?type=Issue&state=pending&per_page=100').catch(() => []))
     .filter((t) => ['mentioned', 'directly_addressed'].includes(t.action_name) && t.target?.state === 'opened' &&
-      paths.some((p) => `${(t.project?.path_with_namespace ?? '').toLowerCase()}/`.startsWith(`${p}/`)))
+      srcOf(t.project?.path_with_namespace ?? ''))
     .map((t) => `${t.project.id}:${t.target.iid}`));
 
   // Lists that must be complete are paged; 10 × 100 open issues per filter is plenty.
   const every = async (p) => { const out = []; for (let n = 1; n <= 10; n++) { const b = await get(`${p}&page=${n}`); out.push(...b); if (b.length < 100) break; } return out; };
-  await Promise.all(issueSources().map(async (s) => {
+  await Promise.all(srcs.map(async (s) => {
     const base = `/${s.kind}s/${s.id}/issues?${q}`;
     try {
       (await Promise.all([
         get(base),
         every(`${base}&assignee_id=None`),
         ...(me ? [every(`${base}&assignee_username=${encodeURIComponent(me.username)}`)] : []),
-        ...myLabels().map((l) => every(`${base}&labels=${encodeURIComponent(l)}`)),
+        ...s.myLabels.map((l) => every(`${base}&labels=${encodeURIComponent(l)}`)),
       ])).forEach(add);
     } catch (e) {
       warnings.push(`Cannot read issues of ${s.kind} ${s.path} (${e.status === 404 ? 'not found or no access' : e.message}).`);
@@ -255,19 +259,25 @@ async function openIssues(get) {
   await Promise.all([...missing].map(([pid, iids]) =>
     get(`/projects/${pid}/issues?${q}&${iids.map((n) => `iids[]=${n}`).join('&')}`).then(add, () => {})));
 
-  const mineLabels = myLabels().map((l) => l.toLowerCase()), pinned = new Set(pins());
-  const list = [...raw].map(([key, i]) => ({
-    key, iid: i.iid, ref: i.references?.full ?? `#${i.iid}`, title: i.title, web_url: i.web_url, updated_at: i.updated_at,
-    labels: i.labels.map((l) => ({ name: l.name, color: l.color, text: l.text_color })),
-    assignees: i.assignees.map((a) => a.name), unassigned: !i.assignees.length,
-    milestone: i.milestone?.title ?? null, due: i.due_date ?? null,
-    why: [
-      ...(i.assignees.some((a) => a.username === me?.username) ? ['assigned'] : []),
-      ...i.labels.filter((l) => mineLabels.includes(l.name.toLowerCase())).map((l) => l.name),
-      ...(mentioned.has(key) ? ['mentioned'] : []),
-      ...(pinned.has(key) ? ['pinned'] : []),
-    ],
-  }));
+  const pinned = new Set(pins());
+  const list = [...raw].flatMap(([key, i]) => {
+    const ref = i.references?.full ?? `#${i.iid}`;
+    const s = srcOf(ref.split('#')[0]);
+    if (!s) return []; // e.g. a pin left over from a source since removed
+    const mine = s.myLabels.map((l) => l.toLowerCase());
+    return [{
+      key, src: s.key, iid: i.iid, ref, title: i.title, web_url: i.web_url, updated_at: i.updated_at,
+      labels: i.labels.map((l) => ({ name: l.name, color: l.color, text: l.text_color })),
+      assignees: i.assignees.map((a) => a.name), unassigned: !i.assignees.length,
+      milestone: i.milestone?.title ?? null, due: i.due_date ?? null,
+      why: [
+        ...(i.assignees.some((a) => a.username === me?.username) ? ['assigned'] : []),
+        ...i.labels.filter((l) => mine.includes(l.name.toLowerCase())).map((l) => l.name),
+        ...(mentioned.has(key) ? ['mentioned'] : []),
+        ...(pinned.has(key) ? ['pinned'] : []),
+      ],
+    }];
+  });
   const data = { list: list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)), warnings };
   issueCache = { at: Date.now(), data };
   return data;
@@ -361,8 +371,8 @@ async function build() {
     sources: sources().map((s) => s.path),
     warnings: [...warnings, ...iss.warnings],
     issues: iss.list,
-    issueStatuses: issueStatuses(),
-    doneFrom: doneFrom(),
+    issueSources: issueSources(),
+    gitlab: gitlabUrl(),
     rows: rows.filter((r) => r.error || Object.keys(r.cells).length).sort((a, b) => a.name.localeCompare(b.name)),
     running: (await Promise.all(running)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
     finished: await Promise.all(finished),
@@ -419,7 +429,7 @@ async function settingsView() {
   const check = t.value ? await checkToken(t.value) : null;
   return {
     source: t.source, hint: t.value ? `…${t.value.slice(-4)}` : null, check,
-    gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), copy: copy(), sources: sources(), issueSources: issueSources(), issueStatuses: issueStatuses(), doneFrom: doneFrom(), myLabels: myLabels(), hidden: hidden(),
+    gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), copy: copy(), sources: sources(), issueSources: issueSources(), hidden: hidden(),
   };
 }
 
@@ -491,16 +501,42 @@ const routes = {
     const copyEnv = String(body.copyEnv ?? '').trim(), copyFormat = String(body.copyFormat ?? '').trim();
     if (copyEnv && !envList.includes(copyEnv)) return send(res, 400, { error: `Copy column "${copyEnv}" is not one of the environment columns.` });
     if (copyFormat.length > 200) return send(res, 400, { error: 'The copy format is too long.' });
-    const statuses = [...new Set((Array.isArray(body.issueStatuses) ? body.issueStatuses : []).map((s) => String(s).trim()).filter(Boolean))];
-    if (statuses.length > 20 || statuses.some((s) => s.length > 60)) return send(res, 400, { error: 'Use up to 20 status labels.' });
-    const done = String(body.doneFrom ?? '').trim();
-    if (done && !statuses.some((s) => s.toLowerCase() === done.toLowerCase())) return send(res, 400, { error: `"${done}" is not one of the status labels.` });
-    const mine = [...new Set((Array.isArray(body.myLabels) ? body.myLabels : []).map((s) => String(s).trim()).filter(Boolean))];
-    if (mine.length > 10 || mine.some((s) => s.length > 60)) return send(res, 400, { error: 'Use up to 10 of your labels.' });
     const before = readConfig();
-    writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job, copyEnv, copyFormat, issueStatuses: statuses, doneFrom: done, myLabels: mine });
+    writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job, copyEnv, copyFormat });
     resetData({ token: before.gitlab !== gitlabValue });
     send(res, 200, { ok: true, gitlab: gitlabValue, envs: envList, devJob: job, copy: copy() });
+  },
+  // One issue source's own settings (the ⚙ on its My work tab).
+  'PUT /api/issue-source': async (req, res, body) => {
+    const labels = (v, max) => [...new Set((Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean))].slice(0, max);
+    const statuses = labels(body.statuses, 30), myLabels = labels(body.myLabels, 10);
+    const doneFrom = String(body.doneFrom ?? '').trim();
+    const name = String(body.name ?? '').trim(); // shown on its tab instead of the last path segment
+    if (name.length > 40) return send(res, 400, { error: 'Keep the name under 40 characters.' });
+    if ([...statuses, ...myLabels, doneFrom].some((s) => s.length > 80)) return send(res, 400, { error: 'A label name is too long.' });
+    if (doneFrom && !statuses.some((s) => s.toLowerCase() === doneFrom.toLowerCase())) return send(res, 400, { error: `"${doneFrom}" is not one of the status labels.` });
+    const cfg = readConfig();
+    const list = cfg.issueSources ?? [];
+    const i = list.findIndex((s) => s.kind === body.kind && s.id === body.id);
+    if (i < 0) return send(res, 404, { error: 'That issue source is no longer in Settings.' });
+    list[i] = { ...list[i], name, statuses, doneFrom, myLabels };
+    writeConfig({ ...cfg, issueSources: list });
+    resetData();
+    send(res, 200, { ok: true });
+  },
+  // The issue boards of a source with their label columns in order — a ready-made workflow to fill the status labels from.
+  'GET /api/boards': async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const s = issueSources().find((x) => x.key === u.searchParams.get('src'));
+    const tok = token().value;
+    if (!s || !tok) return send(res, 400, { error: 'Unknown issue source.' });
+    try {
+      const boards = await gitlab(tok)(`/${s.kind}s/${s.id}/boards?per_page=100`);
+      send(res, 200, { boards: boards.map((b) => ({ name: b.name, labels: (b.lists ?? []).sort((a, c) => a.position - c.position).map((l) => l.label?.name).filter(Boolean) }))
+        .filter((b) => b.labels.length) });
+    } catch (e) {
+      send(res, 502, { error: e.message });
+    }
   },
   'PUT /api/pins': async (req, res, body) => {
     const key = String(body.key ?? '');
