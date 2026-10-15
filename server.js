@@ -1,8 +1,9 @@
 // Pipeline Board — a local dashboard of the latest GitLab pipeline per environment for a set of repositories.
-// Rows = repositories (from the groups/projects listed in Settings); columns = DEV / main + one column per
-// environment tag prefix from Settings (a tag "<env>-<version>", e.g. "prod-1.4.2", lands in column "prod").
-// DEV is whichever pipeline last ran the DEV deploy job (Settings, default deploy_dev), from any branch or MR:
-// when main, release and feature branches all deploy to DEV, the ref name alone cannot say what DEV is running.
+// Rows = repositories (from the groups/projects listed in Settings); columns = DEV (or main when no DEV job is set) +
+// one column per environment tag prefix from Settings (a tag "<env>-<version>", e.g. "prod-1.4.2", lands in column "prod").
+// DEV is whichever pipeline last ran the DEV deploy job (Settings, default deploy_dev), from any branch, MR or main:
+// when main, release and feature branches all deploy to the one DEV server, the ref name alone cannot say what DEV is
+// running, and a separate main column would only repeat one of DEV's deploys. Earlier DEV deploys ride along as history.
 // Each cell carries its jobs (e.g. build -> package -> deploy).
 // Everything site-specific (GitLab URL, repos, environments) lives in the user's config file, not in this code.
 // The GitLab token stays on this machine: the page can set or replace it, but never reads it back.
@@ -20,6 +21,7 @@ const CACHE_MS = 10000;
 const RECENT_MS = 30 * 60 * 1000; // finished pipelines younger than this are offered to the page for notifications
 const PER_PROJECT = 50; // the window scanned every sweep; columns missing from it are looked up directly (see fallback)
 const FALLBACK_MS = 5 * 60 * 1000;
+const HISTORY = 10; // DEV deploys kept per repo: the one running now plus earlier ones, shown in the cell's drawer
 const ACTIVE = ['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'];
 const TAG = /^([a-z]+-[a-z]+)-(\d[\w.]*)$/i;
 
@@ -37,7 +39,7 @@ const hidden = () => readConfig().hidden ?? [];
 const gitlabUrl = () => (readConfig().gitlab || '').replace(/\/+$/, '');
 const envs = () => readConfig().envs ?? [];
 const devJob = () => readConfig().devJob ?? 'deploy_dev';
-const columns = () => [...(devJob() ? ['DEV'] : []), 'main', ...envs()];
+const columns = () => [devJob() ? 'DEV' : 'main', ...envs()];
 const noGitlab = () => Object.assign(new Error('Set your GitLab address in Settings first.'), { code: 'NO_GITLAB' });
 
 // Token lookup: the one saved from the Settings dialog wins; GITLAB_TOKEN is the fallback for people who already have it.
@@ -159,6 +161,20 @@ async function fallback(get, projectId, col) {
   }
 }
 
+// "refs/merge-requests/3/head" -> "my-branch (MR !3)", so an MR pipeline names the branch it deployed.
+// An MR never changes its source branch, so each one is looked up once; a failed lookup is retried next sweep.
+const mrBranch = new Map();
+async function refLabel(get, projectId, ref) {
+  const m = ref.match(/^refs\/merge-requests\/(\d+)\/head$/);
+  if (!m) return ref;
+  const key = `${projectId}:${m[1]}`;
+  if (!mrBranch.has(key)) {
+    mrBranch.set(key, get(`/projects/${projectId}/merge_requests/${m[1]}`).then((mr) => mr.source_branch, () => { mrBranch.delete(key); return null; }));
+  }
+  const branch = await mrBranch.get(key);
+  return branch ? `${branch} (MR !${m[1]})` : `MR !${m[1]}`;
+}
+
 // All repositories from the configured sources, minus hidden ones. A source that fails is reported, not fatal.
 async function listProjects(get) {
   const warnings = [];
@@ -214,7 +230,7 @@ async function build() {
     ({ ...extra, id: pl.id, status: pl.status, sha: pl.sha.slice(0, 8), ref: pl.ref, updated_at: pl.updated_at, web_url: pl.web_url,
        user: jobs[0]?.user, username: jobs[0]?.username, jobs });
   const withJobs = async (projectId, pl, extra) => cell(pl, await jobsOf(projectId, pl), extra);
-  const label = (ref) => ref.replace(/^refs\/merge-requests\/(\d+)\/head$/, 'MR !$1');
+  const labelled = async (projectId, pl, extra) => withJobs(projectId, pl, { ...extra, version: await refLabel(get, projectId, pl.ref) });
 
   const { projects, warnings } = await listProjects(get);
   me ??= await get('/user').then((u) => ({ username: u.username, name: u.name })).catch(() => null);
@@ -232,8 +248,8 @@ async function build() {
     }
     const picks = {};
     for (const pl of pipelines) { // newest first, so the first hit per column wins
-      if (ACTIVE.includes(pl.status)) running.push(withJobs(p.id, pl, { project: p.label, created_at: pl.created_at }));
-      else if (Date.now() - Date.parse(pl.updated_at) < RECENT_MS) finished.push(withJobs(p.id, pl, { project: p.label, version: label(pl.ref) }));
+      if (ACTIVE.includes(pl.status)) running.push(labelled(p.id, pl, { project: p.label, created_at: pl.created_at }));
+      else if (Date.now() - Date.parse(pl.updated_at) < RECENT_MS) finished.push(labelled(p.id, pl, { project: p.label }));
       const col = column(pl.ref, envList);
       if (col && !picks[col[0]]) picks[col[0]] = withJobs(p.id, pl, { version: col[1] });
     }
@@ -243,15 +259,25 @@ async function build() {
       if (pl) picks[c] = withJobs(p.id, pl, { version: column(pl.ref, envList)?.[1] ?? null });
     }
     for (const [c, pick] of Object.entries(picks)) row.cells[c] = await pick;
-    // DEV: walk branch/MR pipelines newest-first until one ran the DEV deploy job (manual = never triggered, so it
-    // doesn't count). Finished pipelines' jobs are cached, so after the first sweep this costs about one request per project.
-    for (const pl of dev ? pipelines : []) {
-      if (TAG.test(pl.ref) || column(pl.ref, envList)) continue; // release tags don't deploy DEV
-      const jobs = await jobsOf(p.id, pl);
-      if (jobs.some((j) => j.name === dev && j.status !== 'manual')) {
-        row.cells.DEV = cell(pl, jobs, { version: label(pl.ref) });
-        break;
+    // DEV: walk branch/MR/main pipelines newest-first, keeping those that ran the DEV deploy job (manual = never
+    // triggered, so it doesn't count). The first is what DEV runs now; the rest are its history. Jobs are fetched a batch
+    // at a time and finished pipelines' jobs are cached, so after the first sweep this costs about one request per project.
+    if (dev) {
+      const candidates = pipelines.filter((pl) => !TAG.test(pl.ref) && !envList.includes(column(pl.ref, envList)?.[0])); // release tags don't deploy DEV
+      const deploys = [];
+      for (let i = 0; deploys.length < HISTORY && i < candidates.length; i += HISTORY) {
+        const batch = candidates.slice(i, i + HISTORY);
+        const jobs = await Promise.all(batch.map((pl) => jobsOf(p.id, pl)));
+        batch.forEach((pl, k) => { if (jobs[k].some((j) => j.name === dev && j.status !== 'manual')) deploys.push(pl); });
       }
+      const [now, ...history] = await Promise.all(deploys.slice(0, HISTORY).map((pl) => labelled(p.id, pl)));
+      if (now) row.cells.DEV = { ...now, history };
+      // A repo whose pipelines deploy under another job name still shows its latest main pipeline rather than nothing.
+      else {
+        const main = row.cells.main ?? await fallback(get, p.id, 'main').then((pl) => pl && withJobs(p.id, pl, {}));
+        if (main) row.cells.DEV = { ...main, version: 'main' };
+      }
+      delete row.cells.main;
     }
     return row;
   }));
@@ -288,7 +314,7 @@ function resetData({ token: tokenChanged = false } = {}) {
   gen++;
   cache = { at: 0, data: null };
   inflight = null;
-  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); me = null; }
+  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); me = null; }
 }
 
 /* ---------- HTTP ---------- */

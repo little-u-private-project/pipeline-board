@@ -111,7 +111,8 @@
   .cell.stale:hover, .cell.stale.active { opacity: 1; }
   .cell.flash { animation: flash 1.6s var(--ease-out); }
   .row1 { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-  .ver { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-decoration: none; }
+  .ver { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-decoration: none;
+         min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ver:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
   .behind { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn);
             font-size: 11px; font-weight: 600; }
@@ -190,6 +191,17 @@
   .btn:hover { background: var(--hover); border-color: var(--faint); }
   #drawer .jobs { gap: 4px; }
   #drawer .job { padding: 7px 8px; margin: 0; border: 1px solid var(--line); font-size: 13px; }
+  #drawer h2 { margin-top: 16px; }
+  .deps { display: grid; gap: 4px; }
+  .dep { border: 1px solid var(--line); border-radius: 8px; }
+  .dep summary { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 12px; list-style: none; }
+  .dep summary::-webkit-details-marker { display: none; }
+  .dep summary:hover { background: var(--hover); border-radius: 8px; }
+  .dep summary .ref { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dep summary small { color: var(--muted); white-space: nowrap; }
+  .dep[open] .chev { transform: rotate(90deg); }
+  .dep .chev { margin: 0; color: var(--faint); }
+  .dep > div { padding: 2px 8px 8px; }
 
   .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line);
               background: var(--panel); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .3s var(--ease-out); }
@@ -377,7 +389,7 @@
       <div class="s-row"><input type="text" id="gEnvs" spellcheck="false" placeholder="staging, prod"></div>
       <p class="s-help">A tag <code>staging-1.4.2</code> shows up as version 1.4.2 in the <b>staging</b> column. A column whose version is
         older than the one before it is flagged as behind.</p>
-      <label class="s-label" for="gDev">DEV deploy job <span class="s-hint">— leave empty to hide the DEV column</span></label>
+      <label class="s-label" for="gDev">DEV deploy job <span class="s-hint">— leave empty to show a main column instead of DEV</span></label>
       <div class="s-row"><input type="text" id="gDev" spellcheck="false" placeholder="deploy_dev">
         <button type="button" class="btn" id="gSave">Save</button></div>
       <div class="s-msg" id="gMsg" role="alert"></div>
@@ -525,8 +537,8 @@ function cellHtml(row, col) {
   const flash = was && was !== x.status;
   const b = behindOf(row, col);
   const behind = b ? `<div class="behind" title="${esc(b.env)} has a newer tag than ${esc(col)}">behind ${esc(b.env)} ${esc(b.version)}</div>` : '';
-  const ver = col !== 'DEV' && x.version
-    ? `<a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>` : '';
+  const ver = x.version
+    ?`<a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>` : '';
   return `<td><div class="cell${stale ? ' stale' : ''}${flash ? ' flash' : ''}" tabindex="0" role="button" data-key="${esc(key)}">` +
     `<div class="row1">${pill(x.status)}${ver}</div>${stages(x.jobs)}${behind}` +
     `<div class="detail">${info(x)}${jobList(x.jobs)}</div></div></td>`;
@@ -539,7 +551,7 @@ function render() {
   setHtml('running', d.running.length
     ? `<div class="running">${d.running.map((r) =>
         `<a class="run" href="${esc(r.web_url)}" target="_blank"><div class="row1"><b>${esc(r.project)}</b>${pill(r.status)}</div>` +
-        `<div class="meta">${esc(r.ref)}</div><div class="meta">${esc(r.user || '')}${r.user ? ' · ' : ''}started ${ago(r.created_at)}</div>${stages(r.jobs)}</a>`).join('')}</div>`
+        `<div class="meta">${esc(r.version || r.ref)}</div><div class="meta">${esc(r.user || '')}${r.user ? ' · ' : ''}started ${ago(r.created_at)}</div>${stages(r.jobs)}</a>`).join('')}</div>`
     : '<div class="empty-note">Nothing running right now.</div>');
 
   const q = $('q').value.trim().toLowerCase();
@@ -605,7 +617,7 @@ const card = (() => {
     if (!c) return false;
     el.innerHTML = `<div class="head"><b>${esc(c.row.name)}</b>${pill(c.x.status)}</div>` +
       `<div class="info" style="margin-bottom:2px">${esc(c.col)}</div>${info(c.x)}${jobList(c.x.jobs)}` +
-      `<div class="hint">Click the cell to pin these details</div>`;
+      `<div class="hint">Click the cell to pin these details${c.x.history?.length ? ` and see ${c.x.history.length} earlier deploys` : ''}</div>`;
     return true;
   }
   function place(cellEl) {
@@ -685,12 +697,21 @@ const drawer = (() => {
     $('dTitle').textContent = row.name;
     $('dSub').innerHTML = `${esc(col)} · ${pill(x.status)}`;
     const failedJob = x.jobs.find((j) => j.status === 'failed');
+    // Earlier deploys to the same server, newest first; each opens to its jobs. A refresh rebuilds the list,
+    // so the ones left open are reopened.
+    const opened = new Set([...$('dBody').querySelectorAll('.dep[open]')].map((d) => d.dataset.id));
+    const history = x.history?.length
+      ? `<h2>Earlier deploys <span class="count">${x.history.length}</span></h2><div class="deps">${x.history.map((h) =>
+          `<details class="dep" data-id="${esc(h.id)}"${opened.has(String(h.id)) ? ' open' : ''}><summary><span class="chev">▸</span>${pill(h.status)}` +
+          `<span class="ref" title="${esc(h.ref)} @ ${esc(h.sha)}">${esc(h.version || h.ref)}</span><small>${ago(h.updated_at)}</small></summary>` +
+          `<div>${info({ ...h, version: h.sha })}${jobList(h.jobs)}</div></details>`).join('')}</div>`
+      : '';
     $('dBody').innerHTML =
       `<a class="btn" href="${esc(failedJob?.web_url || x.web_url)}" target="_blank">${failedJob ? `Open failed job (${esc(failedJob.stage)})` : 'Open pipeline'} ↗</a>` +
       `<dl><dt>${x.version && col !== 'DEV' ? 'Version' : 'Ref'}</dt><dd>${esc(x.version || x.ref)}</dd>` +
       `<dt>Commit</dt><dd>${esc(x.sha)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString())}</dd>` +
       `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
-      `<h2>Jobs</h2>${jobList(x.jobs)}`;
+      `<h2>Jobs</h2>${jobList(x.jobs)}${history}`;
   };
   const open = (k) => {
     key = k;

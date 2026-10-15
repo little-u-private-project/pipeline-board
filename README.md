@@ -1,6 +1,6 @@
 # Pipeline Board
 
-หน้าเว็บสรุปสถานะ GitLab pipeline ล่าสุดของแต่ละ repo แยกตาม environment — DEV / main / และ env ที่ตั้งเองจาก tag
+หน้าเว็บสรุปสถานะ GitLab pipeline ล่าสุดของแต่ละ repo แยกตาม environment — DEV / และ env ที่ตั้งเองจาก tag
 (เช่น `staging-1.4.2`, `prod-1.4.1`) รันบนเครื่องตัวเอง เปิดดูที่ http://localhost:8090
 
 - เห็นทุก repo ในหน้าเดียว แยกหมวด UI / API / Gateway / Mockup ย่อขยายได้
@@ -37,7 +37,7 @@
 1. **GitLab address** — เช่น `https://gitlab.example.com`
 2. **Environment columns** — prefix ของ tag เรียงตามลำดับการ deploy เช่น `staging, prod`
    (tag `staging-1.4.2` จะไปอยู่คอลัมน์ staging เวอร์ชัน 1.4.2)
-3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ปล่อยว่างถ้าไม่ต้องการคอลัมน์ DEV
+3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ทุก pipeline ที่รัน job นี้ (main, development, branch, MR) รวมอยู่ในคอลัมน์ DEV ช่องเดียว แสดงอันล่าสุด คลิกช่องเพื่อดู deploy ก่อนหน้า ปล่อยว่างจะได้คอลัมน์ main แทน
 4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร
 5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย
 6. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`
