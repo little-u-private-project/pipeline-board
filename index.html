@@ -616,6 +616,8 @@ const stages = (js) => `<div class="stages">${js.map((j) => `<i class="s-${esc(j
 const jobList = (js) => `<div class="jobs">${js.map((j) =>
   `<a class="job s-${esc(j.status)}" href="${esc(j.web_url)}" target="_blank" title="Open ${esc(j.name)} log">` +
   `<i></i><span>${esc(j.stage)}<span class="name">${esc(j.name)}</span></span><small>${dur(j.duration)}</small></a>`).join('')}</div>`;
+// A branch's source in GitLab; names keep their slashes (feature/x -> /-/tree/feature/x).
+const treeUrl = (row, branch) => `${row.url}/-/tree/${branch.split('/').map(encodeURIComponent).join('/')}?ref_type=heads`;
 const info = (x) => `<div class="info"><a href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version || x.sha)}</a>` +
   ` · ${ago(x.updated_at)}${x.user ? ' · ' + esc(x.user) : ''}</div>`;
 
@@ -708,8 +710,10 @@ function cellHtml(row, col) {
   const copyBtn = copyText ? `<button type="button" class="copy" data-copy="${esc(copyText)}" title="Copy ${esc(copyText)}" aria-label="Copy ${esc(copyText)}">` +
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/>' +
     '<path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>' : '';
+  // DEV shows a branch name, so it opens that branch's source; an env column shows a version, which opens its pipeline.
+  const verUrl = col === 'DEV' && x.branch ? treeUrl(row, x.branch) : x.web_url;
   const ver = x.version
-    ? `<span class="vers"><a class="ver" href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>${copyBtn}</span>` : '';
+    ? `<span class="vers"><a class="ver" href="${esc(verUrl)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version)}</a>${copyBtn}</span>` : '';
   return `<td><div class="cell${stale ? ' stale' : ''}${flash ? ' flash' : ''}" tabindex="0" role="button" data-key="${esc(key)}">` +
     `<div class="row1">${pill(x.status)}${ver}</div>${stages(x.jobs)}${behind}` +
     `<div class="detail">${info(x)}${jobList(x.jobs)}</div></div></td>`;
@@ -1051,12 +1055,18 @@ const drawer = (() => {
       ? `<h2>Earlier deploys <span class="count">${x.history.length}</span></h2><div class="deps">${x.history.map((h) =>
           `<details class="dep" data-id="${esc(h.id)}"${opened.has(String(h.id)) ? ' open' : ''}><summary><span class="chev">▸</span>${pill(h.status)}` +
           `<span class="ref" title="${esc(h.ref)} @ ${esc(h.sha)}">${esc(h.version || h.ref)}</span><small>${ago(h.updated_at)}</small></summary>` +
-          `<div>${info({ ...h, version: h.sha })}${jobList(h.jobs)}</div></details>`).join('')}</div>`
+          `<div>${info({ ...h, version: h.sha })}<div class="info">${branchLink(h)} · ${commitLink(h)}</div>${jobList(h.jobs)}</div></details>`).join('')}</div>`
       : '';
+    function branchLink(p) {
+      return p.branch ? `<a href="${esc(treeUrl(row, p.branch))}" target="_blank">${esc(p.branch)} ↗</a>` : '—';
+    }
+    function commitLink(p) {
+      return `<a href="${esc(`${row.url}/-/commit/${p.sha}`)}" target="_blank">${esc(p.sha)} ↗</a>`;
+    }
     $('dBody').innerHTML =
       `<a class="btn" href="${esc(failedJob?.web_url || x.web_url)}" target="_blank">${failedJob ? `Open failed job (${esc(failedJob.stage)})` : 'Open pipeline'} ↗</a>` +
       `<dl><dt>${x.version && col !== 'DEV' ? 'Version' : 'Ref'}</dt><dd>${esc(x.version || x.ref)}</dd>` +
-      `<dt>Commit</dt><dd>${esc(x.sha)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString())}</dd>` +
+      `<dt>Branch</dt><dd>${branchLink(x)}</dd><dt>Commit</dt><dd>${commitLink(x)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString())}</dd>` +
       `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
       `<h2>Jobs</h2>${jobList(x.jobs)}${history}`;
   };

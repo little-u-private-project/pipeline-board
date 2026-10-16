@@ -184,6 +184,28 @@ async function refLabel(get, projectId, ref) {
   return branch ? `${branch} (MR !${m[1]})` : `MR !${m[1]}`;
 }
 
+// The branch a pipeline's code came from. A tag pipeline (the env columns) has no branch of its own, so it is the branch
+// whose pipeline built the same commit, else a branch that contains it. Cached per commit; a failure retries next sweep.
+const isTag = (ref) => ref !== 'main' && (TAG.test(ref) || !!column(ref));
+const tagBranch = new Map();
+async function branchOf(get, projectId, ref, sha) {
+  if (ref.startsWith('refs/merge-requests/')) {
+    const label = await refLabel(get, projectId, ref);
+    return label.startsWith('MR !') ? null : label.replace(/ \(MR !\d+\)$/, '');
+  }
+  if (!isTag(ref)) return ref;
+  const key = `${projectId}:${sha}`;
+  if (!tagBranch.has(key)) {
+    tagBranch.set(key, (async () => {
+      const pl = (await get(`/projects/${projectId}/pipelines?sha=${sha}&per_page=20`)).find((p) => !isTag(p.ref));
+      if (pl) return branchOf(get, projectId, pl.ref, sha);
+      const refs = await get(`/projects/${projectId}/repository/commits/${sha}/refs?type=branch&per_page=100`);
+      return (refs.find((r) => r.name !== 'main') ?? refs[0])?.name ?? null; // ponytail: main also holds every merged commit, so a named branch is the likelier source
+    })().catch(() => { tagBranch.delete(key); return null; }));
+  }
+  return tagBranch.get(key);
+}
+
 // All repositories from the configured sources, minus hidden ones. A source that fails is reported, not fatal.
 async function listProjects(get) {
   const warnings = [];
@@ -308,7 +330,8 @@ async function build() {
   const cell = (pl, jobs, extra) =>
     ({ ...extra, id: pl.id, status: pl.status, sha: pl.sha.slice(0, 8), ref: pl.ref, updated_at: pl.updated_at, web_url: pl.web_url,
        user: jobs[0]?.user, username: jobs[0]?.username, jobs });
-  const withJobs = async (projectId, pl, extra) => cell(pl, await jobsOf(projectId, pl), extra);
+  const withJobs = async (projectId, pl, extra) =>
+    cell(pl, await jobsOf(projectId, pl), { ...extra, branch: await branchOf(get, projectId, pl.ref, pl.sha) });
   const labelled = async (projectId, pl, extra) => withJobs(projectId, pl, { ...extra, version: await refLabel(get, projectId, pl.ref) });
 
   const { projects, warnings } = await listProjects(get);
