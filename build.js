@@ -27,6 +27,45 @@ const launcher = Buffer.from(read('mac/Open Pipeline Board.command').toString().
 const readme = read('README.md');
 const built = (f) => fs.readFileSync(path.join(out, f));
 
+// A real double-clickable .app (Dock/Spotlight/Launchpad), no Terminal window — same unsigned-binary dance as the
+// .command launcher (de-quarantine + ad-hoc codesign), just run once per binary instead of on every launch.
+if (process.platform === 'darwin') {
+  const appDir = path.join(out, 'mac', 'Pipeline Board.app');
+  const macOS = path.join(appDir, 'Contents', 'MacOS');
+  const resources = path.join(appDir, 'Contents', 'Resources');
+  fs.mkdirSync(macOS, { recursive: true });
+  fs.mkdirSync(resources, { recursive: true });
+  fs.writeFileSync(path.join(appDir, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Pipeline Board</string>
+  <key>CFBundleIdentifier</key><string>com.freewill.pipelineboard</string>
+  <key>CFBundleVersion</key><string>1.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleExecutable</key><string>PipelineBoard</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>
+`);
+  fs.copyFileSync(path.join(out, 'mac/PipelineBoard-arm64'), path.join(resources, 'PipelineBoard-arm64'));
+  fs.copyFileSync(path.join(out, 'mac/PipelineBoard-intel'), path.join(resources, 'PipelineBoard-intel'));
+  const launcherBin = path.join(macOS, 'PipelineBoard');
+  fs.writeFileSync(launcherBin, `#!/bin/bash
+DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
+BIN="$DIR/PipelineBoard-$([ "$(uname -m)" = "arm64" ] && echo arm64 || echo intel)"
+xattr -dr com.apple.quarantine "$DIR" 2>/dev/null
+chmod +x "$BIN"
+codesign --force --sign - "$BIN" 2>/dev/null
+exec "$BIN"
+`);
+  fs.chmodSync(launcherBin, 0o755);
+  fs.chmodSync(path.join(resources, 'PipelineBoard-arm64'), 0o755);
+  fs.chmodSync(path.join(resources, 'PipelineBoard-intel'), 0o755);
+  spawnSync('xattr', ['-dr', 'com.apple.quarantine', appDir]);
+  spawnSync('codesign', ['--force', '--deep', '--sign', '-', appDir]);
+  console.log(`Built ${appDir} — double-click to run, no Terminal window.`);
+}
+
 // Zips are written by hand because the usual Windows zip tools drop the Unix "executable" bit,
 // and without it macOS refuses to run the launcher and the binaries after unzipping.
 zip(path.join(out, 'PipelineBoard-windows.zip'), [

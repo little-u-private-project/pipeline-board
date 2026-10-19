@@ -99,7 +99,7 @@ async function checkToken(tok) {
     return { ok: false, error: `Cannot reach ${base}. Check your network or VPN.` };
   }
   if (res.status === 401) return { ok: false, error: 'GitLab rejected this token: it is wrong, expired or revoked.' };
-  const self = res.ok ? await res.json() : null; // non-personal tokens may not answer this endpoint
+  const self = res.ok ? await res.json().catch(() => null) : null; // non-personal tokens, or a proxy returning non-JSON, may not answer this endpoint
   const scopes = self?.scopes ?? [];
   if (self && !self.active) return { ok: false, error: 'This token is no longer active.' };
   if (self && !scopes.some((s) => s === 'read_api' || s === 'api')) {
