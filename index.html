@@ -467,6 +467,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input type="search" id="iq" placeholder="Search title, #number, label, person…" aria-label="Search issues">
         </label>
+        <label class="field" id="issMsWrap" style="display:none">Milestone <select id="issMs" style="max-width:220px"></select></label>
       </div>
       <div class="st-chips" id="issChips"></div>
       <div id="issues"></div>
@@ -831,8 +832,19 @@ function renderIssues(all) {
   const view = VIEWS[issView()];
   const q = $('iq').value.trim().toLowerCase();
   const byDue = (a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.updated_at.localeCompare(a.updated_at);
-  const base = list.filter((i) => view.test(i) &&
+  const viewed = list.filter((i) => view.test(i) &&
     (!q || `#${i.iid} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.assignees.join(' ')} ${i.milestone ?? ''}`.toLowerCase().includes(q)));
+  // Milestone filter: '' = all, 'none' = no milestone, 'm:<title>' = that one. Options come from the whole tab so a pick
+  // survives switching Mine/Everyone; one saved pick for all tabs, ignored on a tab that lacks that milestone.
+  const msOf = (i) => (i.milestone ? `m:${i.milestone}` : 'none');
+  const msDue = new Map(list.map((i) => [msOf(i), i.msDue ?? ''])); // latest due date first (the current sprint on top), undated last
+  const msList = [...msDue.keys()].filter((v) => v !== 'none').sort((a, b) => msDue.get(b).localeCompare(msDue.get(a)) || a.localeCompare(b, undefined, { numeric: true }));
+  const ms = [...msList, 'none'].includes(store.get('issMs')) ? store.get('issMs') : '';
+  const msOpt = (v, text) => `<option value="${esc(v)}">${esc(text)} (${v ? viewed.filter((i) => msOf(i) === v).length : viewed.length})</option>`;
+  $('issMsWrap').style.display = msList.length ? '' : 'none';
+  setHtml('issMs', msOpt('', 'All') + msList.map((v) => msOpt(v, v.slice(2))).join('') + msOpt('none', 'No milestone'));
+  $('issMs').value = msList.length ? ms : '';
+  const base = viewed.filter((i) => !$('issMs').value || msOf(i) === $('issMs').value);
 
   const groups = (statuses.length ? [...statuses.map((name, k) => ({ k, name })), { k: -1, name: 'No status' }] : [{ k: -1, name: null }])
     .map((g) => ({ ...g, items: base.filter((i) => statusOf(i) === g.k).sort(byDue), dot: colour.get(g.name?.toLowerCase()) }))
@@ -862,7 +874,7 @@ function renderIssues(all) {
         `<button type="button" class="iss-grp${issCollapsed.has(g.name) ? ' collapsed' : ''}" data-g="${esc(g.name)}" aria-expanded="${!issCollapsed.has(g.name)}">` +
         `<span class="chev">▾</span>${dot(g)}${esc(g.name)} <span class="count">${g.items.length}</span></button>`) +
         (issCollapsed.has(g.name) ? '' : g.items.map(row).join(''))).join('')}</div>`
-    : `<div class="iss-empty">${q ? 'No issue matches the search.' : view.empty}</div>`);
+    : `<div class="iss-empty">${q || $('issMs').value ? 'No issue matches the filter.' : view.empty}</div>`);
 }
 const toggleIn = (set, key, k) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, JSON.stringify([...set])); if (data) renderIssues(data.issues); };
 $('issChips').addEventListener('click', (e) => {
@@ -883,6 +895,7 @@ $('issues').addEventListener('click', async (e) => {
   const r = await fetch('/api/pins', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: i.key, on }) }).catch(() => null);
   toast(r?.ok ? `${on ? 'Pinned' : 'Unpinned'} #${i.iid}` : 'Could not save the pin', r?.ok ? 'good' : 'bad', 2500);
 });
+$('issMs').addEventListener('change', (e) => { store.set('issMs', e.target.value); renderIssues(data.issues); });
 $('srcTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-src]');
   if (b) { store.set('issSrc', b.dataset.src); renderIssues(data.issues); }

@@ -291,7 +291,7 @@ async function openIssues(get) {
       key, src: s.key, iid: i.iid, ref, title: i.title, web_url: i.web_url, updated_at: i.updated_at,
       labels: i.labels.map((l) => ({ name: l.name, color: l.color, text: l.text_color })),
       assignees: i.assignees.map((a) => a.name), unassigned: !i.assignees.length,
-      milestone: i.milestone?.title ?? null, due: i.due_date ?? null,
+      milestone: i.milestone?.title ?? null, msDue: i.milestone?.due_date ?? null, due: i.due_date ?? null,
       why: [
         ...(i.assignees.some((a) => a.username === me?.username) ? ['assigned'] : []),
         ...i.labels.filter((l) => mine.includes(l.name.toLowerCase())).map((l) => l.name),
