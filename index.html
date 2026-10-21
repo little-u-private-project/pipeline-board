@@ -96,6 +96,8 @@
   td.svc { padding: 10px 12px; white-space: nowrap; }
   td.svc a { font-weight: 600; text-decoration: none; }
   td.svc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  td.svc button.mrs { margin-left: 8px; cursor: pointer; font-weight: 500; vertical-align: 1px; transition: background .12s; }
+  td.svc button.mrs:hover { background: var(--hover); }
   td.none { color: var(--line-strong); padding: 10px 12px; }
   tr.grp td { padding: 14px 12px 6px; background: var(--panel-2); font-size: 11px; font-weight: 650; text-transform: uppercase;
               letter-spacing: .07em; color: var(--muted); }
@@ -205,6 +207,11 @@
   .dep[open] .chev { transform: rotate(90deg); }
   .dep .chev { margin: 0; color: var(--faint); }
   .dep > div { padding: 2px 8px 8px; }
+  .mrs-list { display: grid; gap: 6px; margin-top: 14px; }
+  .mr { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; transition: background .12s; }
+  .mr:hover { background: var(--hover); }
+  .mr b { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+  .mr .conflict { color: var(--failed); font-weight: 600; }
 
   .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line);
               background: var(--panel); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .3s var(--ease-out); }
@@ -745,6 +752,7 @@ function render() {
 
   cellIndex.clear();
   const rowHtml = (r) => `<tr><td class="svc"><a href="${esc(r.url)}/-/pipelines" target="_blank">${esc(r.name)}</a>` +
+    `${r.mrs?.length ? `<button class="count mrs" data-repo="${esc(r.name)}" title="Open merge requests">MR ${r.mrs.length}</button>` : ''}` +
     `${r.error ? `<div class="err-text">${esc(r.error)}</div>` : ''}</td>${d.columns.map((c) => cellHtml(r, c)).join('')}</tr>`;
   // Grouping keeps the chosen sort inside each group; groups follow GROUPS order.
   const groups = $('group').value === 'type'
@@ -1054,7 +1062,20 @@ $('board').addEventListener('click', (e) => {
 /* ---------- Drawer: click (or Enter) on a cell pins its details ---------- */
 const drawer = (() => {
   let key = null;
+  let mrRepo = null; // set instead of key when the drawer lists a repo's open MRs
+  const showMrs = () => {
+    const row = data?.rows.find((r) => r.name === mrRepo);
+    const ms = row?.mrs ?? [];
+    $('dTitle').textContent = mrRepo;
+    $('dSub').textContent = `Open merge requests · ${ms.length}`;
+    $('dBody').innerHTML = `<a class="btn" href="${esc(row?.url)}/-/merge_requests" target="_blank">Open in GitLab ↗</a>` +
+      `<div class="mrs-list">${ms.map((m) => `<a class="mr" href="${esc(m.web_url)}" target="_blank">` +
+        `<b>!${esc(m.iid)} ${esc(m.title)}</b>` +
+        `<span class="info">${esc(m.source_branch)} → ${esc(m.target_branch)} · ${esc(m.author)} · ${ago(m.updated_at)}` +
+        `${m.conflicts ? ' · <span class="conflict">conflicts</span>' : ''}</span></a>`).join('') || '<div class="info">No open merge requests.</div>'}</div>`;
+  };
   const show = () => {
+    if (mrRepo) return showMrs();
     const c = cellIndex.get(key);
     if (!c) return;
     const { row, col, x } = c;
@@ -1083,8 +1104,9 @@ const drawer = (() => {
       `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
       `<h2>Jobs</h2>${jobList(x.jobs)}${history}`;
   };
-  const open = (k) => {
+  const open = (k, repo = null) => {
     key = k;
+    mrRepo = repo;
     card.close();
     show();
     document.body.classList.add('drawer-open');
@@ -1092,11 +1114,13 @@ const drawer = (() => {
     $('dClose').focus({ preventScroll: true });
   };
   const close = () => {
-    key = null;
+    key = mrRepo = null;
     document.body.classList.remove('drawer-open');
     $('drawer').setAttribute('aria-hidden', 'true');
   };
   $('board').addEventListener('click', (e) => {
+    const mrBtn = e.target.closest('button.mrs');
+    if (mrBtn) return open(null, mrBtn.dataset.repo);
     const cellEl = e.target.closest('.cell');
     if (cellEl && !e.target.closest('a, button')) open(cellEl.dataset.key);
   });
@@ -1107,7 +1131,7 @@ const drawer = (() => {
   $('scrim').addEventListener('click', close);
   $('dClose').addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settings.isOpen()) { close(); card.close(); } });
-  return { refresh: () => key && show() };
+  return { refresh: () => (key || mrRepo) && show() };
 })();
 
 // Notifications: the first load only records what already finished, so opening the page never floods.

@@ -5,6 +5,7 @@
 
 - เห็นทุก repo ในหน้าเดียว แยกหมวด UI / API / Gateway / Mockup ย่อขยายได้
 - แต่ละช่องบอกสถานะ + เวอร์ชัน + แถบ stage (build → package → deploy) คลิกเพื่อดูรายละเอียดและลิงก์ไป log ของ job
+- ป้าย **MR n** ใต้ชื่อ repo บอกจำนวน MR ที่เปิดอยู่ คลิกเพื่อดูรายการ MR ทีละอัน (branch, คนเปิด, conflict) และลิงก์ไปหน้า MR
 - บอกว่า env ไหนเวอร์ชันตามหลัง env ก่อนหน้า, กรอง/ค้นหา/เรียงลำดับ, แจ้งเตือนบน desktop เมื่อ pipeline จบ
 - ปุ่ม copy เวอร์ชันในคอลัมน์ที่เลือก ตาม format ที่ตั้งได้ เช่น `{repo}-{version}` → `api-orders-1.4.2`
 - หน้า **My work** (http://localhost:8090/issues) — issue ที่เปิดอยู่ จัดกลุ่มตาม label สถานะ มี due date กรองตาม milestone ได้

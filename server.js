@@ -342,6 +342,11 @@ async function build() {
 
   const rows = await Promise.all(projects.map(async (p) => {
     const row = { name: p.label, path: p.path_with_namespace, url: p.web_url, cells: {} };
+    // Open MRs for the badge under the repo name; a failure only hides the badge, never the row.
+    const mrs = get(`/projects/${p.id}/merge_requests?state=opened&order_by=updated_at&per_page=50`)
+      .then((ms) => ms.map((m) => ({ iid: m.iid, title: m.title, web_url: m.web_url, author: m.author?.name,
+        source_branch: m.source_branch, target_branch: m.target_branch, updated_at: m.updated_at, conflicts: m.has_conflicts })))
+      .catch(() => null);
     let pipelines;
     try {
       pipelines = await get(`/projects/${p.id}/pipelines?per_page=${PER_PROJECT}`);
@@ -382,6 +387,7 @@ async function build() {
       }
       delete row.cells.main;
     }
+    row.mrs = await mrs;
     return row;
   }));
 
