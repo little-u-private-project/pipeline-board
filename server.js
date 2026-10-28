@@ -15,7 +15,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 
-const PORT = 8090;
+const PORT = +process.env.PORT || 8090; // PORT lets a second copy run beside the installed app while testing
 const CONFIG_FILE = path.join(os.homedir(), '.pipeline-board', 'config.json');
 const CACHE_MS = 10000;
 const RECENT_MS = 30 * 60 * 1000; // finished pipelines younger than this are offered to the page for notifications
@@ -72,22 +72,28 @@ const isHidden = (p) => hidden().some((h) => { const re = wildcard(h); return re
 
 /* ---------- GitLab ---------- */
 
-const gitlab = (tok) => async (p) => {
+// Reads by default; a write (method + body) is only ever sent for a click on the My work page.
+const gitlab = (tok) => async (p, { method = 'GET', body } = {}) => {
   const base = gitlabUrl();
   if (!base) throw noGitlab();
   let r;
   try {
-    r = await fetch(`${base}/api/v4${p}`, { headers: { 'PRIVATE-TOKEN': tok }, signal: AbortSignal.timeout(20000) });
+    r = await fetch(`${base}/api/v4${p}`, {
+      method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000),
+      headers: { 'PRIVATE-TOKEN': tok, ...(body && { 'Content-Type': 'application/json' }) },
+    });
   } catch {
     throw Object.assign(new Error(`Cannot reach ${base}. Check your network or VPN.`), { code: 'OFFLINE' });
   }
   if (r.status === 401) throw Object.assign(new Error('GitLab rejected the token (expired or revoked). Update it in Settings.'), { code: 'TOKEN_REJECTED' });
+  if (r.status === 403 && method !== 'GET') throw Object.assign(new Error('GitLab refused: the token needs the api scope (or you lack permission on this project).'), { status: 403 });
   if (!r.ok) throw Object.assign(new Error(`GitLab ${r.status} on ${p.split('?')[0]}`), { status: r.status });
   return r.json();
 };
 
 // Checks a token the way the board will use it, and says exactly what is missing.
 // read_api (or api) is required: every board call is a read. /user is needed only for "My pipelines" notifications.
+// api is optional: it unlocks moving status, editing labels and commenting on My work; without it those stay hidden.
 async function checkToken(tok) {
   const base = gitlabUrl();
   if (!base) return { ok: false, error: 'Set your GitLab address first.' };
@@ -110,6 +116,7 @@ async function checkToken(tok) {
   if (!user) warnings.push('Cannot read your user profile, so "My pipelines" notifications will not work. Add the read_user scope.');
   const days = self?.expires_at ? Math.ceil((Date.parse(self.expires_at) - Date.now()) / 86400000) : null;
   if (days !== null && days <= 14) warnings.push(`This token expires in ${days} day${days === 1 ? '' : 's'} (${self.expires_at}).`);
+  if (self && !scopes.includes('api')) warnings.push('Read-only: add the api scope to move status, edit labels and comment from My work.');
   return {
     ok: true, warnings, scopes, expires_at: self?.expires_at ?? null, name: self?.name ?? null,
     user: user ? { username: user.username, name: user.name } : null,
@@ -300,9 +307,85 @@ async function openIssues(get) {
       ],
     }];
   });
+  // ponytail: linked MRs only for your issues (one call each, cached MR_MS), not Everyone — the drawer fetches any issue's on open.
+  await Promise.all(list.filter((i) => i.why.length).map(async (i) => { i.mrs = await linkedMrs(get, i.key); }));
   const data = { list: list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)), warnings };
   issueCache = { at: Date.now(), data };
   return data;
+}
+
+// MRs linked to an issue ("Closes #12", "Related to #12", or the issue's own "Create merge request"), with every commit
+// that may reach DEV: the MR head (branch/MR pipeline) and its merge or squash commit (main pipeline). The page matches
+// those against the DEV column to say whether the work is on DEV now. A failure keeps the last answer.
+const MR_MS = 5 * 60 * 1000;
+const mrCache = new Map(); // issue key -> { at, mrs }
+async function linkedMrs(get, key, fresh = false) {
+  const hit = mrCache.get(key);
+  if (hit && !fresh && Date.now() - hit.at < MR_MS) return hit.mrs;
+  const [pid, iid] = key.split(':');
+  try {
+    const mrs = (await get(`/projects/${pid}/issues/${iid}/related_merge_requests?per_page=20`)).map((m) => ({
+      iid: m.iid, title: m.title, web_url: m.web_url, state: m.state, path: (m.references?.full ?? '').split('!')[0],
+      source_branch: m.source_branch, target_branch: m.target_branch, merged_at: m.merged_at,
+      shas: [m.sha, m.merge_commit_sha, m.squash_commit_sha].filter(Boolean).map((s) => s.slice(0, 8)),
+    }));
+    mrCache.set(key, { at: Date.now(), mrs });
+    return mrs;
+  } catch {
+    return hit?.mrs ?? [];
+  }
+}
+
+// GraphQL, for what REST lacks: a comment's HTML as GitLab renders it (code blocks, tables, @mentions, #refs).
+async function gql(tok, query, variables) {
+  let r;
+  try {
+    r = await fetch(`${gitlabUrl()}/api/graphql`, { method: 'POST', signal: AbortSignal.timeout(20000),
+      headers: { 'PRIVATE-TOKEN': tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+  } catch {
+    throw Object.assign(new Error(`Cannot reach ${gitlabUrl()}. Check your network or VPN.`), { code: 'OFFLINE' });
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.errors) throw new Error(j.errors?.[0]?.message ?? `GitLab ${r.status} on GraphQL`);
+  return j.data;
+}
+
+// What the issue drawer shows: the last 50 comments (people only, oldest first, as GitLab's HTML — the page sanitises
+// it again before showing it) and freshly fetched linked MRs.
+async function issueDetail(tok, key) {
+  const [pid, iid] = key.split(':');
+  const [d, mrs] = await Promise.all([
+    gql(tok, `query($p: [ID!], $i: String!) { projects(ids: $p) { nodes { issue(iid: $i) {
+      notes(last: 50) { nodes { id system bodyHtml createdAt author { name } } } } } } }`,
+      { p: [`gid://gitlab/Project/${pid}`], i: iid }),
+    linkedMrs(gitlab(tok), key, true),
+  ]);
+  const notes = d.projects.nodes[0]?.issue?.notes.nodes ?? [];
+  return {
+    mrs,
+    notes: notes.filter((n) => !n.system).map((n) => ({ id: n.id, author: n.author?.name ?? '', html: n.bodyHtml, created_at: n.createdAt })),
+  };
+}
+
+// The CI runners the configured groups/projects can use — shared runners serve the whole GitLab, so this is the company
+// fleet as far as a non-admin can see it. GitLab says whether each one is busy, but not with what: a runner's own job list
+// is admin-only, so the page fills that in from running jobs in the watched repos. Details (tags, version) change rarely.
+const RUNNER_MS = 10 * 60 * 1000;
+const runnerInfo = new Map(); // runner id -> { at, info }
+async function runners(get) {
+  const byId = new Map();
+  await Promise.all(sources().map((s) => get(`/${s.kind}s/${s.id}/runners?per_page=100`)
+    .then((rs) => rs.forEach((r) => byId.set(r.id, r)), () => {}))); // no access to a source's runners: it just adds none
+  return Promise.all([...byId.values()].map(async (r) => {
+    let hit = runnerInfo.get(r.id);
+    if (!hit || Date.now() - hit.at > RUNNER_MS) {
+      const d = await get(`/runners/${r.id}`).catch(() => null);
+      hit = { at: Date.now(), info: d && { tags: d.tag_list ?? [], untagged: d.run_untagged, version: d.version, platform: d.platform, arch: d.architecture, contacted_at: d.contacted_at } };
+      if (d) runnerInfo.set(r.id, hit);
+    }
+    return { id: r.id, name: r.description || r.name || `#${r.id}`, shared: r.is_shared, type: r.runner_type, status: r.status,
+      busy: r.job_execution_status === 'active', paused: r.paused, ...(hit.info ?? { tags: [] }) };
+  }));
 }
 
 async function build() {
@@ -321,6 +404,7 @@ async function build() {
       sweep.set(pl.id, (fresh ? Promise.resolve(hit.jobs) : get(`/projects/${projectId}/pipelines/${pl.id}/jobs?per_page=100`)
         .then((js) => js.sort((a, b) => a.id - b.id).map((j) => ({
           stage: j.stage, name: j.name, status: j.status, duration: j.duration, web_url: j.web_url, user: j.user?.name, username: j.user?.username,
+          id: j.id, runner: j.runner?.id ?? null, started_at: j.started_at, created_at: j.created_at, tags: j.tag_list ?? [],
         })))
         .catch(() => []))
         .then((jobs) => { nextJobs.set(pl.id, { updated_at: pl.updated_at, jobs }); return jobs; }));
@@ -336,7 +420,10 @@ async function build() {
 
   const { projects, warnings } = await listProjects(get);
   me ??= await get('/user').then((u) => ({ username: u.username, name: u.name })).catch(() => null);
+  // Unknown scopes (a non-personal token) still offer the buttons: GitLab answers a refused write with a clear error.
+  canWrite ??= await get('/personal_access_tokens/self').then((s) => s.scopes.includes('api'), () => true);
   const issues = openIssues(get);
+  const runnerList = runners(get);
   const running = [];
   const finished = [];
 
@@ -406,9 +493,12 @@ async function build() {
     running: (await Promise.all(running)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
     finished: await Promise.all(finished),
     me,
+    canWrite,
+    runners: await runnerList,
   };
 }
 let me = null; // the token owner, so the page can tell "my pipelines" apart
+let canWrite = null; // the token has the api scope: My work can move status, edit labels and comment
 
 // Every open tab shares one cached snapshot, so GitLab sees at most one sweep per CACHE_MS.
 // gen moves whenever the token or the repo list changes, so a sweep started before that is never cached or shown.
@@ -429,7 +519,7 @@ function resetData({ token: tokenChanged = false } = {}) {
   cache = { at: 0, data: null };
   issueCache = { at: 0, data: null };
   inflight = null;
-  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); me = null; }
+  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); mrCache.clear(); runnerInfo.clear(); me = canWrite = null; }
 }
 
 /* ---------- HTTP ---------- */
@@ -575,13 +665,44 @@ const routes = {
     resetData();
     send(res, 200, { ok: true });
   },
+  // The issue drawer: comments + linked MRs, and the writes it offers (need the api scope). A write marks the issue
+  // list stale so the next refresh shows GitLab's own answer instead of the page's optimistic one.
+  'GET /api/issue': async (req, res) => {
+    const key = new URL(req.url, 'http://x').searchParams.get('key') ?? '';
+    const tok = token().value;
+    if (!/^\d+:\d+$/.test(key) || !tok) return send(res, 400, { error: 'Not an issue key.' });
+    try { send(res, 200, await issueDetail(tok, key)); } catch (e) { send(res, 502, { error: e.message }); }
+  },
+  'PUT /api/issue/labels': async (req, res, body) => {
+    const key = String(body.key ?? '');
+    const names = (v) => (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean);
+    const add = names(body.add), remove = names(body.remove);
+    if (!/^\d+:\d+$/.test(key) || !add.length && !remove.length) return send(res, 400, { error: 'Nothing to change.' });
+    if ([...add, ...remove].length > 40 || [...add, ...remove].some((s) => s.length > 80 || s.includes(','))) return send(res, 400, { error: 'Not a valid label.' });
+    const [pid, iid] = key.split(':');
+    try {
+      const i = await gitlab(token().value)(`/projects/${pid}/issues/${iid}`, { method: 'PUT', body: { add_labels: add.join(','), remove_labels: remove.join(',') } });
+      issueCache.at = cache.at = 0;
+      send(res, 200, { ok: true, labels: i.labels });
+    } catch (e) { send(res, 502, { error: e.message }); }
+  },
+  'POST /api/issue/note': async (req, res, body) => {
+    const key = String(body.key ?? ''), text = String(body.body ?? '').trim();
+    if (!/^\d+:\d+$/.test(key) || !text || text.length > 10000) return send(res, 400, { error: 'Write a comment first (up to 10,000 characters).' });
+    const [pid, iid] = key.split(':');
+    try {
+      const n = await gitlab(token().value)(`/projects/${pid}/issues/${iid}/notes`, { method: 'POST', body: { body: text } });
+      issueCache.at = cache.at = 0;
+      send(res, 200, { ok: true, id: n.id }); // the page reloads the comments to get GitLab's rendered HTML
+    } catch (e) { send(res, 502, { error: e.message }); }
+  },
   'POST /api/quit': async (req, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); },
 };
 
 const server = http.createServer(async (req, res) => {
   if (!LOCAL_HOSTS.includes(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
   const url = req.url.split('?')[0];
-  if ((url === '/' || url === '/issues') && req.method === 'GET') { // one page; it shows Pipelines or My work by path
+  if (['/', '/issues', '/runners'].includes(url) && req.method === 'GET') { // one page; it shows Pipelines, My work or Runners by path
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(pageHtml());
   }
   const route = routes[`${req.method} ${url}`];

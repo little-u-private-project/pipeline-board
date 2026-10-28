@@ -1,25 +1,45 @@
 # Pipeline Board
 
-หน้าเว็บสรุปสถานะ GitLab pipeline ล่าสุดของแต่ละ repo แยกตาม environment — DEV / และ env ที่ตั้งเองจาก tag
-(เช่น `staging-1.4.2`, `prod-1.4.1`) รันบนเครื่องตัวเอง เปิดดูที่ http://localhost:8090
+หน้าเว็บรวมงานจาก GitLab ไว้ที่เดียว รันบนเครื่องตัวเอง เปิดดูที่ http://localhost:8090 — มี 3 หน้า:
+**Pipelines** (สถานะ pipeline ล่าสุดของทุก repo แยกตาม environment), **My work** (issue ของเรา + comment + MR + สถานะบน DEV)
+และ **Runners** (runner ที่ใช้ร่วมกันทั้งหมด ตัวไหนว่าง ตัวไหนทำอะไรอยู่) กดปุ่ม **?** มุมขวาบนเพื่อดูคู่มือในแอป
 
-- เห็นทุก repo ในหน้าเดียว แยกหมวด UI / API / Gateway / Mockup ย่อขยายได้
-- แต่ละช่องบอกสถานะ + เวอร์ชัน + แถบ stage (build → package → deploy) คลิกเพื่อดูรายละเอียดและลิงก์ไป log ของ job
-- ป้าย **MR n** ใต้ชื่อ repo บอกจำนวน MR ที่เปิดอยู่ คลิกเพื่อดูรายการ MR ทีละอัน (branch, คนเปิด, conflict) และลิงก์ไปหน้า MR
-- บอกว่า env ไหนเวอร์ชันตามหลัง env ก่อนหน้า, กรอง/ค้นหา/เรียงลำดับ, แจ้งเตือนบน desktop เมื่อ pipeline จบ
+## Pipelines (http://localhost:8090)
+
+- หนึ่งแถว = หนึ่ง repo แยกหมวด UI / API / Gateway / Mockup ย่อขยายได้
+- คอลัมน์ **DEV** = pipeline ล่าสุดที่ deploy ขึ้น DEV (จาก branch / MR / main ไหนก็ได้) คอลัมน์ถัดไปเป็น env จาก tag ที่ตั้งเอง เช่น `staging-1.4.2`, `prod-1.4.1`
+- แต่ละช่องบอกสถานะ + เวอร์ชัน + แถบ stage (build → package → deploy) คลิกเพื่อเปิดแผงรายละเอียด: job, branch, commit, deploy DEV ก่อนหน้า และลิงก์ไป log
+- ป้าย **MR n** ใต้ชื่อ repo = MR ที่เปิดอยู่ คลิกดูรายการ (branch, คนเปิด, conflict)
+- บอกว่า env ไหนเวอร์ชันตามหลัง env ก่อนหน้า, กรอง / ค้นหา / เรียงลำดับ, แจ้งเตือนบน desktop เมื่อ pipeline จบ
 - ปุ่ม copy เวอร์ชันในคอลัมน์ที่เลือก ตาม format ที่ตั้งได้ เช่น `{repo}-{version}` → `api-orders-1.4.2`
-- หน้า **My work** (http://localhost:8090/issues) — issue ที่เปิดอยู่ จัดกลุ่มตาม label สถานะ มี due date กรองตาม milestone ได้
-  นับว่าเป็นงานเรา ถ้า assign ให้เรา / ติด label ของเรา / มีคน @mention / เราปักหมุดเอง และมีมุม "No owner" ไว้กวาดหางานที่ยังไม่มีเจ้าของ
-  แยกแท็บตามโปรเจค (เพิ่มได้ใน Settings → Issues) แต่ละแท็บตั้ง label สถานะ / Done from / label ของเรา เองได้จาก ⚙ มุมขวา
-  และดึงลำดับสถานะจาก issue board ของ GitLab ได้ในคลิกเดียว
+
+## My work (http://localhost:8090/issues)
+
+- issue ที่เปิดอยู่ จัดกลุ่มตาม label สถานะ มี due date กรองตาม milestone ได้ แยกแท็บตามโปรเจค (เพิ่มได้ใน Settings → Issues)
+- นับว่าเป็นงานเรา ถ้า assign ให้เรา / ติด label ของเรา / มีคน @mention / เราปักหมุดเอง — มีแท็บ "No owner" ไว้กวาดงานที่ยังไม่มีเจ้าของ
+- แต่ละแท็บตั้ง label สถานะ / Done from / label ของเรา ได้จาก ⚙ ข้างแท็บ และดึงลำดับสถานะจาก issue board ของ GitLab ได้ในคลิกเดียว
+- ป้าย **on DEV** = MR ที่ผูกกับ issue อยู่บน DEV ตอนนี้, **was on DEV** = เคยขึ้นแต่โดน branch อื่น deploy ทับแล้ว
+- ปุ่ม **→ Done Dev** ขึ้นเมื่องานอยู่บน DEV แล้วแต่สถานะยังไม่ถึง (ชื่อตามค่า Done from) กดเพื่อย้ายสถานะได้เลย
+- **คลิก issue** = เปิดแผงด้านข้าง (Ctrl+คลิก = เปิดใน GitLab):
+  - comment แสดงแบบเดียวกับ GitLab (code block, ตาราง, ลิงก์, @mention)
+  - MR ที่ผูกไว้ พร้อมสถานะ merge และสถานะบน DEV
+  - ย้ายสถานะ, เพิ่ม/ลบ label, เขียน comment (Ctrl+Enter ส่ง) — ต้องใช้ token ที่มีสิทธิ์ `api` ทุกอย่างเขียนลง GitLab จริงทันทีในชื่อของเรา
+    (เพิ่ม label ที่ยังไม่มีใน GitLab แอปจะถามก่อน เพราะ GitLab จะสร้าง label ใหม่ให้)
+
+## Runners (http://localhost:8090/runners)
+
+- runner ทุกตัวที่ group / project บน board ใช้ได้ (runner แบบ shared ใช้ร่วมกันทั้งบริษัท) สรุปจำนวน Busy / Idle / Offline
+- การ์ดแต่ละตัวบอก OS, CPU, version, tag และสิ่งที่กำลังทำ: job อะไร repo ไหน ของใคร รันมานานแค่ไหน (กดไปหน้า log ได้)
+- **Waiting for a runner** = job ใน repo ของเราที่รอคิวอยู่ ถ้าไม่มี runner ที่ online ตัวไหนมี tag ตรง จะเตือนเป็นสีส้ม
+- ข้อจำกัด: busy / idle เห็นได้ทุกตัว แต่ว่ารัน job อะไรจะรู้เฉพาะ job ใน repo ที่อยู่บน board เพราะ GitLab ให้ดูรายการ job ของ runner เฉพาะ admin
 
 ## ก่อนใช้
 
 1. ต้องเข้า GitLab ของตัวเองได้จากเครื่องนี้ (ต่อ VPN ถ้าจำเป็น)
-2. สร้าง GitLab personal access token ของตัวเอง
-   - GitLab → รูปโปรไฟล์ → **Edit profile → Access tokens → Add new token**
-   - ติ๊ก **`read_api`** (จำเป็น) และ **`read_user`** (ถ้าอยากได้แจ้งเตือน "My pipelines")
-   - ไม่ต้องให้สิทธิ์เขียนใดๆ — โปรแกรมนี้อ่านอย่างเดียว
+2. สร้าง GitLab personal access token ของตัวเอง — GitLab → รูปโปรไฟล์ → **Edit profile → Access tokens → Add new token**
+   - **`read_api`** — พอสำหรับดูอย่างเดียว (ทุกหน้า) ปุ่มแก้ issue จะซ่อนไว้
+   - **`api`** (แทน `read_api`) — ถ้าอยากย้ายสถานะ / แก้ label / comment จากหน้า My work
+   - **`read_user`** — ถ้าอยากได้แจ้งเตือน "My pipelines"
 
 ## Windows
 
@@ -44,15 +64,18 @@
 2. **Environment columns** — prefix ของ tag เรียงตามลำดับการ deploy เช่น `staging, prod`
    (tag `staging-1.4.2` จะไปอยู่คอลัมน์ staging เวอร์ชัน 1.4.2)
 3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ทุก pipeline ที่รัน job นี้ (main, development, branch, MR) รวมอยู่ในคอลัมน์ DEV ช่องเดียว แสดงอันล่าสุด คลิกช่องเพื่อดู deploy ก่อนหน้า ปล่อยว่างจะได้คอลัมน์ main แทน
-4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร
-5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย
-6. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`
+4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร (และบอกถ้าเป็นแบบอ่านอย่างเดียว)
+5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย — runner บนหน้า Runners มาจากรายการนี้ด้วย
+6. **Issues** — group / project ที่จะดึง issue มาไว้หน้า My work (แต่ละอันเป็นหนึ่งแท็บ)
+7. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`
 
 ค่าตั้งทั้งหมด (รวม token) เก็บอยู่ในเครื่องที่ `~/.pipeline-board/config.json` เท่านั้น ไม่ถูกส่งไปที่ไหนนอกจาก GitLab ที่ตั้งไว้
+และมีแค่หน้า board บนเครื่องนี้เท่านั้นที่สั่งงานผ่าน server ได้ — เว็บอื่นที่เปิดอยู่ส่งคำสั่งมาแทนไม่ได้
 
 ## สำหรับนักพัฒนา
 
 - รันจาก source: ต้องมี [Node.js](https://nodejs.org) 18+ แล้ว `node server.js --open`
-  (Windows: `run-hidden.vbs` รันแบบไม่มีหน้าต่าง)
-- Build โปรแกรมสำเร็จรูป: ต้องมี [Bun](https://bun.sh) แล้ว `bun build.js` → ได้ `dist/PipelineBoard-windows.zip` และ `dist/PipelineBoard-mac.zip`
-- ไฟล์: `server.js` (ดึงข้อมูล GitLab + API ของหน้าเว็บ), `index.html` (หน้าเว็บทั้งหมด), `app.js` (entry ของตัว build)
+  (Windows: `run-hidden.vbs` รันแบบไม่มีหน้าต่าง) ตั้ง `PORT=8091` เพื่อรันอีกตัวคู่กับตัวที่ใช้อยู่ตอนทดสอบ
+- Build โปรแกรมสำเร็จรูป: ต้องมี [Bun](https://bun.sh) (หรือ `npx bun`) แล้ว `bun build.js` → ได้ `dist/PipelineBoard-windows.zip` และ `dist/PipelineBoard-mac.zip`
+- ไฟล์: `server.js` (ดึงข้อมูล GitLab ผ่าน REST + GraphQL และ API ของหน้าเว็บ), `index.html` (หน้าเว็บทั้งหมด ทั้ง 3 หน้า), `app.js` (entry ของตัว build)
+- ภาระต่อ GitLab: board ทั้งหมดดึงรอบเดียวทุก 10 วินาทีไม่ว่าเปิดกี่แท็บ, issue ทุก 1 นาที, MR ที่ผูกกับ issue ของเราทุก 5 นาที, รายละเอียด runner ทุก 10 นาที — การเขียนเกิดเฉพาะตอนกดเองเท่านั้น

@@ -212,6 +212,76 @@
   .mr:hover { background: var(--hover); }
   .mr b { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
   .mr .conflict { color: var(--failed); font-weight: 600; }
+  /* Runners page */
+  .r-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 4px 0 18px; }
+  .r-tile { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .r-tile b { font-size: 26px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .r-tile span { color: var(--muted); font-size: 12px; }
+  .r-tile.busy b { color: var(--running); } .r-tile.idle b { color: var(--success); } .r-tile.off b { color: var(--idle); } .r-tile.wait b { color: var(--pending); }
+  .r-scope { color: var(--faint); font-size: 12px; font-weight: 400; }
+  .r-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .rc { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; }
+  .rc.busy { border-color: color-mix(in srgb, var(--running) 45%, var(--line)); box-shadow: inset 3px 0 0 var(--running); }
+  .rc.off, .rc.paused { opacity: .6; }
+  .rc-head { display: flex; align-items: center; gap: 8px; }
+  .rc-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .rc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); flex: none; }
+  .rc.busy .rc-dot { background: var(--running); animation: pulse 1.6s ease-in-out infinite; }
+  .rc.idle .rc-dot { background: var(--success); }
+  .rc.paused .rc-dot { background: var(--pending); }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--running) 55%, transparent); } 50% { box-shadow: 0 0 0 5px transparent; } }
+  .rc-state { font-size: 11px; font-weight: 600; padding: 0 8px; line-height: 20px; border-radius: 999px; background: var(--idle-bg); color: var(--muted); }
+  .rc.busy .rc-state { background: var(--running-bg); color: var(--running); }
+  .rc.idle .rc-state { background: var(--success-bg); color: var(--success); }
+  .rc.paused .rc-state { background: var(--pending-bg); color: var(--pending); }
+  .rc-meta { color: var(--muted); font-size: 12px; }
+  .r-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .r-tag { font-family: ui-monospace, Consolas, monospace; font-size: 11px; padding: 0 6px; line-height: 18px; border-radius: 4px; background: var(--hover); color: var(--text); }
+  .r-tag.any { font-family: inherit; color: var(--muted); background: transparent; border: 1px dashed var(--line-strong); }
+  .rc-body { display: grid; gap: 4px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+  .rc-note { color: var(--muted); font-size: 12px; }
+  .rc.busy .rc-note { color: var(--running); }
+  .rj, .rw { display: grid; gap: 1px; padding: 6px 8px; border-radius: 8px; text-decoration: none; color: inherit; background: var(--panel-2); min-width: 0; }
+  .rj:hover, .rw:hover { background: var(--hover); }
+  .rj b, .rw b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rj span, .rw-job { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rj small, .rw small { color: var(--muted); font-size: 11.5px; }
+  .r-wait { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; margin-bottom: 18px; }
+  .rw { border: 1px solid var(--line); gap: 4px; }
+  .rw.stuck { border-color: color-mix(in srgb, var(--pending) 55%, var(--line)); }
+  .rw.stuck small { color: var(--pending); font-weight: 600; }
+  .r-foot { color: var(--faint); font-size: 12px; margin: 14px 0 0; }
+  /* Issue drawer: status, labels, linked MRs with their DEV state, comments */
+  .i-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+  .i-row select, .i-row input, .i-note textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; }
+  .lbl .rm { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 4px; font: inherit; line-height: inherit; border-radius: 0; opacity: .75; }
+  .lbl .rm:hover { opacity: 1; background: transparent; color: inherit; }
+  .dev { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; line-height: 18px; white-space: nowrap; background: var(--idle-bg); color: var(--muted); }
+  .dev.on { background: var(--success-bg); color: var(--success); }
+  .dev.gone { color: var(--pending); }
+  .cmt { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .cmt .info { margin-bottom: 4px; }
+  /* A comment as GitLab renders it */
+  .md { overflow-wrap: anywhere; line-height: 1.55; }
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
+  .md :is(ul, ol) { padding-left: 20px; }
+  .md :is(h1, h2, h3, h4) { font-size: 13px; margin: 10px 0 4px; }
+  .md a { color: var(--running); }
+  .md code { font-size: 12px; }
+  .md pre { padding: 8px 10px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); overflow-x: auto; white-space: pre; }
+  .md pre code { padding: 0; background: none; font-size: 12px; line-height: 1.5; }
+  .md blockquote { padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: 12px; }
+  .md :is(th, td) { border: 1px solid var(--line); padding: 3px 7px; text-align: left; }
+  .md img { max-width: 100%; border-radius: 6px; }
+  .md hr { border: 0; border-top: 1px solid var(--line); }
+  .notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } /* wide code blocks scroll inside, not the drawer */
+  .i-note { display: grid; gap: 6px; margin-top: 8px; }
+  .i-note textarea { min-height: 70px; resize: vertical; }
+  .suggest { position: relative; z-index: 1; border: 1px solid var(--running); color: var(--running); background: transparent; border-radius: 999px;
+             font: inherit; font-size: 11px; font-weight: 600; padding: 0 8px; line-height: 18px; cursor: pointer; white-space: nowrap; }
+  .suggest:hover { background: var(--running); color: #fff; }
 
   .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line);
               background: var(--panel); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .3s var(--ease-out); }
@@ -226,15 +296,20 @@
   button.btn { font: inherit; cursor: pointer; }
 
   /* Settings dialog */
-  :is(#settings, #srcDlg) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
+  :is(#settings, #srcDlg, #help) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
               background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
-  :is(#settings, #srcDlg)[open] { animation: pop .22s var(--ease-out); }
-  :is(#settings, #srcDlg)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
-  :is(#settings, #srcDlg) form { padding: 18px 20px 20px; }
+  :is(#settings, #srcDlg, #help)[open] { animation: pop .22s var(--ease-out); }
+  :is(#settings, #srcDlg, #help)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
+  :is(#settings, #srcDlg, #help) form { padding: 18px 20px 20px; }
+  #help { width: min(620px, calc(100vw - 32px)); }
+  #help h4 { margin: 16px 0 6px; font-size: 13px; }
+  #help ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+  #help li > :is(.pill, .dev, .suggest, .behind, .lbl) { margin: 0 2px; vertical-align: 1px; }
+  #help .behind { margin-top: 0; }
   .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .s-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
-  :is(#settings, #srcDlg) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-  :is(#settings, #srcDlg) .x:hover { background: var(--hover); color: var(--text); }
+  :is(#settings, #srcDlg, #help) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  :is(#settings, #srcDlg, #help) .x:hover { background: var(--hover); color: var(--text); }
   .s-status { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; margin-bottom: 14px; }
   .s-status b { font-weight: 600; }
   .s-status.ok { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
@@ -285,7 +360,7 @@
   tbody.collapsed .chev { transform: rotate(-90deg); }
 
   /* Pages: one document, the path picks what shows (/ = Pipelines, /issues = My work) */
-  body[data-page="issues"] .p-pipe, body:not([data-page="issues"]) .p-iss { display: none !important; }
+  body:not([data-page="pipelines"]) .p-pipe, body:not([data-page="issues"]) .p-iss, body:not([data-page="runners"]) .p-run { display: none !important; }
   .tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); }
   .tabs > * { display: inline-flex; border: 0; background: none; font: inherit; cursor: pointer; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; color: var(--muted);
             text-decoration: none; font-weight: 500; transition: background-color .15s, color .15s; }
@@ -389,9 +464,13 @@
     <nav class="tabs" aria-label="Pages">
       <a href="/" data-page="pipelines">Pipelines</a>
       <a href="/issues" data-page="issues">My work <span id="tabIss"></span></a>
+      <a href="/runners" data-page="runners">Runners <span id="tabRun"></span></a>
     </nav>
     <span class="scope p-pipe" id="scope"></span>
     <span class="live" id="live"><i></i><span id="at">connecting…</span></span>
+    <button class="icon-btn" id="openHelp" title="How to use" aria-label="How to use" onclick="document.getElementById('help').showModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+    </button>
     <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
@@ -453,6 +532,16 @@
   <section class="p-pipe">
     <h2>Running now <span class="count" id="nrun">0</span></h2>
     <div id="running"></div>
+  </section>
+
+  <section class="p-run">
+    <div class="r-sum" id="rSum"></div>
+    <h2>Waiting for a runner <span class="count" id="nwait">0</span> <span class="r-scope">jobs in your repos</span></h2>
+    <div id="rWait"></div>
+    <h2>Runners <span class="count" id="nrunners">0</span></h2>
+    <div class="r-grid" id="rGrid"></div>
+    <p class="r-foot">Busy/idle comes from GitLab for every runner. What a runner is doing is known only for jobs in the repos on this board —
+      GitLab shows a runner's full job list to admins only.</p>
   </section>
 
   <section class="p-iss">
@@ -520,7 +609,7 @@
       <input type="password" id="sToken" autocomplete="off" spellcheck="false" placeholder="glpat-…">
       <button type="button" class="btn ghost" id="sShow" aria-label="Show token">Show</button>
     </div>
-    <p class="s-help">Needs the <code>read_api</code> scope (add <code>read_user</code> for "My pipelines" notifications).
+    <p class="s-help">Needs the <code>read_api</code> scope (add <code>read_user</code> for "My pipelines" notifications; use <code>api</code> instead of <code>read_api</code> to move status, edit labels and comment from My work).
       <a id="sCreate" target="_blank">Create a token on GitLab ↗</a><br>
       The token is saved only on this computer and is never shown again in this page.</p>
     <div class="s-msg" id="sMsg" role="alert"></div>
@@ -599,6 +688,45 @@
     </div>
   </form>
 </dialog>
+<!-- How to use: a static guide; the badges are the page's own classes, so they look exactly like the real ones. -->
+<dialog id="help" aria-labelledby="hTitle" onclick="if (event.target === this) this.close()">
+  <form method="dialog">
+    <div class="s-head"><h3 id="hTitle">วิธีใช้ Pipeline Board</h3><button class="x" aria-label="Close">×</button></div>
+    <h4>หน้า Pipelines</h4>
+    <ul>
+      <li>หนึ่งแถว = หนึ่ง repo · คอลัมน์ DEV = pipeline ล่าสุดที่ deploy ขึ้น DEV (จาก branch / MR / main ไหนก็ได้) · คอลัมน์ถัดไป = env จาก tag เช่น <code>staging-1.4.2</code></li>
+      <li>สถานะ: <span class="pill s-success"><i></i>success</span><span class="pill s-running"><i></i>running</span><span class="pill s-failed"><i></i>failed</span> · แถบเล็กใต้สถานะ = stage ของ job ทีละช่อง</li>
+      <li><span class="behind">behind staging 1.4.2</span> = env นี้เวอร์ชันเก่ากว่า env ก่อนหน้า</li>
+      <li>วางเมาส์บนช่องเพื่อดูสรุป · <b>คลิกช่อง</b> = เปิดแผงด้านขวา ดู job, branch, commit และ deploy DEV ก่อนหน้า</li>
+      <li>ป้าย <b>MR n</b> ใต้ชื่อ repo = MR ที่เปิดอยู่ คลิกเพื่อดูรายการ</li>
+    </ul>
+    <h4>หน้า My work</h4>
+    <ul>
+      <li>แท็บ <b>Mine</b> = assign ให้เรา / ติด label ของเรา / มีคน @mention / เราปักหมุดเอง (📌) · <b>No owner</b> = ยังไม่มีเจ้าของ · <b>Everyone</b> = ทั้งหมด</li>
+      <li>จัดกลุ่มตาม label สถานะ (ตั้งได้ที่ ⚙ ข้างแท็บโปรเจค) · กดชิปสถานะด้านบนเพื่อกรอง</li>
+      <li><b>คลิก issue</b> = เปิดแผงด้านขวา: comment, MR ที่ผูกไว้, สถานะ, label · <b>Ctrl+คลิก</b> = เปิดใน GitLab</li>
+      <li><span class="dev on">on DEV</span> = MR ของ issue นี้อยู่บน DEV ตอนนี้ · <span class="dev gone">was on DEV</span> = เคยขึ้น แต่โดน branch อื่น deploy ทับแล้ว</li>
+      <li><span class="suggest">→ Done Dev</span> = งานขึ้น DEV แล้วแต่สถานะยังไม่ถึง กดเพื่อย้ายสถานะได้เลย</li>
+    </ul>
+    <h4>หน้า Runners</h4>
+    <ul>
+      <li>runner ทุกตัวที่ group ของเราใช้ได้ (runner แบบ shared ใช้ร่วมกันทั้งบริษัท) · <span class="rc-state" style="background:var(--running-bg);color:var(--running)">Busy</span> = กำลังรัน job · <span class="rc-state" style="background:var(--success-bg);color:var(--success)">Idle</span> = ว่าง</li>
+      <li>ถ้า job มาจาก repo ที่อยู่บน board จะบอกว่ารัน job อะไร ของใคร นานแค่ไหน ถ้าไม่ใช่จะขึ้นว่า "Running a job outside your repos" (GitLab ให้ดูรายการ job ของ runner เฉพาะ admin)</li>
+      <li><b>Waiting for a runner</b> = job ใน repo ของเราที่กำลังรอคิว · กรอบสีส้ม = ไม่มี runner ที่ online ตัวไหนมี tag ตรง (รอไปก็ไม่ได้รัน)</li>
+    </ul>
+    <h4>แก้ issue จากในแอป</h4>
+    <ul>
+      <li>ใช้ได้เมื่อ token มีสิทธิ์ <code>api</code> (ถ้ามีแค่ <code>read_api</code> ปุ่มพวกนี้จะซ่อน)</li>
+      <li>เปลี่ยนสถานะจาก dropdown · ลบ label ด้วย × · เพิ่ม label พิมพ์ในช่อง <b>+ label</b> แล้วกด Enter · comment แล้วกด Ctrl+Enter</li>
+      <li>ทุกอย่างเขียนลง GitLab จริงทันทีในชื่อของเรา เหมือนกดใน GitLab เอง</li>
+    </ul>
+    <h4>ทั่วไป</h4>
+    <ul>
+      <li>ข้อมูลรีเฟรชเองตามรอบที่ตั้ง (Refresh) · แจ้งเตือนบน desktop เมื่อ pipeline จบ (Notify)</li>
+      <li>⚙ Settings = GitLab address, token, repo, env และ Quit app · ค่าทั้งหมดเก็บในเครื่องนี้เท่านั้น</li>
+    </ul>
+  </form>
+</dialog>
 <div id="toasts" aria-live="polite"></div>
 <div id="card" role="tooltip"></div>
 <div id="scrim"></div>
@@ -630,11 +758,11 @@ const info = (x) => `<div class="info"><a href="${esc(x.web_url)}" target="_blan
   ` · ${ago(x.updated_at)}${x.user ? ' · ' + esc(x.user) : ''}</div>`;
 
 // Pipelines (/) and My work (/issues) are one page sharing one data feed; switching only flips what shows, without a reload.
-const pageOf = () => (location.pathname === '/issues' ? 'issues' : 'pipelines');
+const pageOf = () => ({ '/issues': 'issues', '/runners': 'runners' })[location.pathname] ?? 'pipelines';
 function showPage() {
   document.body.dataset.page = pageOf();
   document.querySelectorAll('.tabs a').forEach((a) => (a.dataset.page === pageOf() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = pageOf() === 'issues' ? 'My work · Pipeline Board' : 'Pipeline Board';
+  document.title = `${({ issues: 'My work · ', runners: 'Runners · ' })[pageOf()] ?? ''}Pipeline Board`;
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
   const a = e.target.closest('a');
@@ -737,6 +865,7 @@ function render() {
         `<div class="meta">${esc(r.version || r.ref)}</div><div class="meta">${esc(r.user || '')}${r.user ? ' · ' : ''}started ${ago(r.created_at)}</div>${stages(r.jobs)}</a>`).join('')}</div>`
     : '<div class="empty-note">Nothing running right now.</div>');
   renderIssues(d.issues);
+  renderRunners(d);
 
   const q = $('q').value.trim().toLowerCase();
   const failedOnly = $('failedOnly').checked;
@@ -774,7 +903,57 @@ function render() {
   prevStatus = new Map([...cellIndex].map(([k, v]) => [k, v.x.status]));
   setHtml('board', html);
   card.reattach();
-  drawer.refresh();
+  drawer.refresh(true);
+}
+
+/* ---------- Runners ----------
+   The fleet the watched groups can use, busiest first. GitLab says busy/idle for every runner; which job it runs is
+   matched from running jobs in the watched repos (a runner's own job list is admin-only). Pending jobs are checked
+   against the online runners' tags, so a job no runner can take stands out instead of just waiting. */
+const since = (iso) => dur((Date.now() - Date.parse(iso)) / 1000);
+const canTake = (r, j) => r.status === 'online' && !r.paused && (j.tags.length ? j.tags.every((t) => r.tags.includes(t)) : r.untagged !== false);
+function renderRunners(d) {
+  const jobs = d.running.flatMap((p) => p.jobs.map((j) => ({ ...j, project: p.project, ref: p.version || p.ref })));
+  const doing = (r) => jobs.filter((j) => j.status === 'running' && j.runner === r.id);
+  const stateOf = (r) => (r.paused ? 'paused' : r.status !== 'online' ? 'off' : r.busy || doing(r).length ? 'busy' : 'idle');
+  const order = { busy: 0, idle: 1, paused: 2, off: 3 };
+  const rs = [...(d.runners ?? [])].map((r) => ({ ...r, state: stateOf(r), jobs: doing(r) }))
+    .sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const waiting = jobs.filter((j) => j.status === 'pending').sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const n = (st) => rs.filter((r) => r.state === st).length;
+  const stuck = waiting.filter((j) => !rs.some((r) => canTake(r, j))).length;
+
+  setHtml('tabRun', waiting.length ? `<span class="count${stuck ? ' late' : ''}" title="${waiting.length} jobs waiting for a runner">${waiting.length}</span>` : '');
+  $('nrunners').textContent = rs.length;
+  $('nwait').textContent = waiting.length;
+  const tile = (cls, num, label, hint) => `<div class="r-tile ${cls}" title="${esc(hint)}"><b>${num}</b><span>${label}</span></div>`;
+  setHtml('rSum', tile('busy', n('busy'), 'Busy', 'Running a job now') + tile('idle', n('idle'), 'Idle', 'Online and free') +
+    tile('off', n('off') + n('paused'), 'Offline', 'Offline, stale or paused') +
+    tile(waiting.length ? 'wait' : '', waiting.length, 'Waiting', 'Jobs in your repos queued for a runner') +
+    tile('', rs.length, 'Runners', 'Every runner your groups can use'));
+
+  const tags = (ts) => ts.map((t) => `<span class="r-tag">${esc(t)}</span>`).join('');
+  setHtml('rWait', waiting.length ? `<div class="r-wait">${waiting.map((j) => {
+    const none = !rs.some((r) => canTake(r, j));
+    return `<a class="rw${none ? ' stuck' : ''}" href="${esc(j.web_url)}" target="_blank"><b>${esc(j.project)}</b><span class="rw-job">${esc(j.name)}</span>` +
+      `<span class="r-tags">${tags(j.tags) || '<span class="r-tag any">any runner</span>'}</span>` +
+      `<small>${none ? '⚠ no online runner has these tags · ' : ''}waiting ${since(j.created_at)}</small></a>`;
+  }).join('')}</div>` : '<div class="empty-note">Nothing queued — every job in your repos has a runner.</div>');
+
+  const label = { busy: 'Busy', idle: 'Idle', paused: 'Paused', off: 'Offline' };
+  setHtml('rGrid', rs.map((r) => {
+    const meta = [r.platform && r.arch ? `${r.platform} · ${r.arch}` : '', r.version ? `v${r.version}` : '', r.shared ? 'shared' : r.type?.replace('_type', '')].filter(Boolean).join(' · ');
+    const body = r.jobs.length
+      ? r.jobs.map((j) => `<a class="rj" href="${esc(j.web_url)}" target="_blank"><b>${esc(j.project)}</b><span>${esc(j.name)}</span>` +
+          `<small>${esc(j.stage)} · ${esc(j.ref)} · ${since(j.started_at ?? j.created_at)}${j.user ? ` · ${esc(j.user)}` : ''}</small></a>`).join('')
+      : `<div class="rc-note">${r.state === 'busy' ? 'Running a job outside your repos'
+          : r.state === 'idle' ? 'Free — ready for a job'
+          : r.contacted_at ? `Last seen ${ago(r.contacted_at)}` : 'Never connected'}</div>`;
+    return `<div class="rc ${r.state}"><div class="rc-head"><span class="rc-dot"></span><b title="Runner #${r.id}">${esc(r.name)}</b>` +
+      `<span class="rc-state">${label[r.state]}</span></div><div class="rc-meta">${esc(meta)}</div>` +
+      `<div class="r-tags">${tags(r.tags)}${r.untagged ? '<span class="r-tag any" title="Also takes jobs without tags">untagged</span>' : ''}</div>` +
+      `<div class="rc-body">${body}</div></div>`;
+  }).join('') || '<div class="empty-note">No runners visible — add a group in ⚙ Settings → Repositories.</div>');
 }
 
 /* ---------- Open issues (Linear-style list) ----------
@@ -784,7 +963,7 @@ const storedSet = (k) => new Set((() => { try { return JSON.parse(store.get(k) |
 const issFilter = storedSet('issFilter'), issCollapsed = storedSet('issCollapsed');
 const issView = () => document.querySelector('input[name=issView]:checked').value;
 const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c ?? '') ? c : null);
-const lbl = (l) => `<span class="lbl"${hex(l.color) ? ` style="background:${l.color};color:${hex(l.text) ?? '#fff'}"` : ''}>${esc(l.name)}</span>`;
+const lbl = (l, extra = '') => `<span class="lbl"${hex(l.color) ? ` style="background:${l.color};color:${hex(l.text) ?? '#fff'}"` : ''}>${esc(l.name)}${extra}</span>`;
 const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 const hue = (n) => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const avatar = (n) => `<span class="av" style="background:hsl(${hue(n)} 45% 42%)" title="${esc(n)}">${esc(initials(n))}</span>`;
@@ -810,6 +989,70 @@ function workflow(src) {
   const doneAt = src.doneFrom ? lower.indexOf(src.doneFrom.toLowerCase()) : -1;
   const statusOf = (i) => Math.max(-1, ...i.labels.map((l) => lower.indexOf(l.name.toLowerCase()))); // furthest along; -1 = none
   return { statuses: src.statuses, lower, statusOf, isDone: (i) => doneAt >= 0 && statusOf(i) >= doneAt };
+}
+// Where a linked MR's work stands on DEV, read from its repo's DEV column: 'on' = DEV runs one of its commits now, or
+// runs its target branch from after the merge; 'gone' = it was deployed, then another branch replaced it; null = unknown.
+function devState(m) {
+  const dev = data.rows.find((r) => r.path === m.path)?.cells.DEV;
+  if (!dev || dev.status !== 'success') return null;
+  if (m.shas.includes(dev.sha)) return 'on';
+  if (m.state === 'merged' && dev.branch === m.target_branch && m.merged_at && Date.parse(dev.updated_at) > Date.parse(m.merged_at)) return 'on';
+  return (dev.history ?? []).some((h) => h.status === 'success' && m.shas.includes(h.sha)) ? 'gone' : null;
+}
+// The best state among MRs (one or several), as a small badge.
+function devBadge(mrs) {
+  const states = mrs.map(devState);
+  return states.includes('on') ? '<span class="dev on" title="This work is on DEV now">on DEV</span>'
+    : states.includes('gone') ? '<span class="dev gone" title="Deployed to DEV earlier, then another branch replaced it">was on DEV</span>' : '';
+}
+// The status to offer as the next step: your part's "done from" status, once a linked MR is on DEV and the issue is before it.
+function suggestion(i, src) {
+  const wf = workflow(src);
+  return data.canWrite && src.doneFrom && !wf.isDone(i) && i.mrs?.some((m) => devState(m) === 'on') ? src.doneFrom : null;
+}
+// A comment's HTML comes from GitLab already sanitised; it is cleaned again here because this page can change GitLab
+// in your name. Only plain content survives: no scripts, frames, forms, styles or event handlers; links open GitLab
+// in a new tab; GitLab's lazy images get their real address. Relative URLs point at GitLab, not this local server.
+const DROP = 'script,style,iframe,frame,object,embed,form,input,button,textarea,select,link,meta,base,svg,math,template';
+function safeHtml(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html ?? ''}</body>`, 'text/html');
+  doc.querySelectorAll(DROP).forEach((el) => el.remove());
+  const abs = (u) => { try { return new URL(u, data.gitlab).href; } catch { return null; } };
+  for (const el of doc.body.querySelectorAll('*')) {
+    if (el.dataset.src) el.setAttribute('src', el.dataset.src);
+    for (const { name } of [...el.attributes]) {
+      if (!['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'lang'].includes(name)) el.removeAttribute(name);
+    }
+    for (const name of ['href', 'src']) {
+      if (!el.hasAttribute(name)) continue;
+      const u = abs(el.getAttribute(name));
+      u && /^https?:/.test(u) ? el.setAttribute(name, u) : el.removeAttribute(name);
+    }
+    if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+  }
+  return doc.body.innerHTML;
+}
+const jsonApi = (method, url, body) => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  .then(async (r) => ({ ok: r.ok, ...(await r.json()) })).catch(() => ({ ok: false, error: 'Could not reach the board server.' }));
+// Labels by name with their colours, from every issue on the page — GitLab answers a label change with bare names.
+const knownLabels = () => new Map(data.issues.flatMap((i) => i.labels.map((l) => [l.name.toLowerCase(), l])));
+async function setLabels(i, add, remove) {
+  if (!i) return; // the issue left the list (e.g. closed) since the drawer opened
+  const r = await jsonApi('PUT', '/api/issue/labels', { key: i.key, add, remove });
+  if (!r.ok) return toast(r.error, 'bad', 6000);
+  const known = knownLabels();
+  i.labels = r.labels.map((name) => known.get(name.toLowerCase()) ?? { name });
+  renderIssues(data.issues);
+  drawer.refresh();
+  toast(`#${i.iid}: ${[...add.map((l) => `+${l}`), ...remove.map((l) => `−${l}`)].join(' ')}`, 'good', 2500);
+}
+// Moving status swaps whichever status labels the issue has for the new one, in one GitLab call.
+function moveTo(i, status) {
+  if (!i) return;
+  const src = data.issueSources.find((s) => s.key === i.src);
+  const lower = status.toLowerCase();
+  const remove = i.labels.map((l) => l.name).filter((n) => src.statuses.some((s) => s.toLowerCase() === n.toLowerCase()) && n.toLowerCase() !== lower);
+  return setLabels(i, i.labels.some((l) => l.name.toLowerCase() === lower) ? [] : [status], remove);
 }
 const badge = (n, late, what) => (n ? `<span class="count${late ? ' late' : ''}" title="${n} ${what} not done yet${late ? ', some overdue' : ''}">${n}</span>` : '');
 const srcName = (s) => s.name || s.path.split('/').pop();
@@ -868,9 +1111,12 @@ function renderIssues(all) {
   // The title link stretches over the whole row (CSS), so the pin button can sit inside without nesting it in a link.
   const row = (i) => {
     const pinned = i.why.includes('pinned');
+    const next = suggestion(i, src);
     return `<div class="iss"><span class="iid">#${esc(i.iid)}</span><span class="t">` +
-      `<a class="tt" href="${esc(i.web_url)}" target="_blank" title="${esc(i.ref)} · ${esc(i.title)}">${esc(i.title)}</a>` +
+      `<a class="tt" href="${esc(i.web_url)}" target="_blank" data-key="${esc(i.key)}" title="${esc(i.ref)} · ${esc(i.title)} (Ctrl+click opens GitLab)">${esc(i.title)}</a>` +
       `${i.why.includes('mentioned') ? '<span class="why" title="You were @mentioned (pending in your GitLab To-Do list)">@you</span>' : ''}` +
+      devBadge(i.mrs ?? []) +
+      (next ? `<button type="button" class="suggest" data-key="${esc(i.key)}" data-to="${esc(next)}" title="A linked MR is on DEV — move this issue to ${esc(next)}">→ ${esc(next)}</button>` : '') +
       `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map(lbl).join('')}</span></span>` +
       `${dueHtml(i.due, isDone(i))}<span class="ms">${i.milestone ? `⚑ ${esc(i.milestone)}` : ''}</span><span class="who">${i.assignees.slice(0, 3).map(avatar).join('')}</span>` +
       `<span class="when">${ago(i.updated_at).replace(' ago', '')}</span>` +
@@ -893,6 +1139,11 @@ $('issChips').addEventListener('click', (e) => {
 $('issues').addEventListener('click', async (e) => {
   const g = e.target.closest('.iss-grp');
   if (g) return toggleIn(issCollapsed, 'issCollapsed', g.dataset.g);
+  const s = e.target.closest('.suggest');
+  if (s) return moveTo(data.issues.find((x) => x.key === s.dataset.key), s.dataset.to);
+  // A plain click opens the issue drawer; Ctrl/⌘/middle click still opens the issue in GitLab.
+  const t = e.target.closest('.tt');
+  if (t && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); return drawer.openIssue(t.dataset.key); }
   const b = e.target.closest('.pin');
   if (!b) return;
   // Shown at once; the server keeps the pin in the config and fetches the issue even when it leaves the other lists.
@@ -1063,6 +1314,78 @@ $('board').addEventListener('click', (e) => {
 const drawer = (() => {
   let key = null;
   let mrRepo = null; // set instead of key when the drawer lists a repo's open MRs
+  let issueKey = null, detail = null; // set instead of key when the drawer shows an issue; detail = its comments + MRs
+  // Rebuilt after every change, keeping a half-written comment. The status/label/comment controls appear with the api scope.
+  const showIssue = () => {
+    const i = data?.issues?.find((x) => x.key === issueKey);
+    if (!i) return;
+    const src = data.issueSources.find((s) => s.key === i.src);
+    const wf = workflow(src), w = data.canWrite, draft = $('iNote')?.value ?? '';
+    const k = wf.statusOf(i);
+    $('dTitle').textContent = `#${i.iid} ${i.title}`;
+    $('dSub').textContent = `${i.ref} · ${i.assignees.join(', ') || 'no assignee'}${i.milestone ? ` · ⚑ ${i.milestone}` : ''}`;
+    const status = !wf.statuses.length ? '' : w
+      ? `<select id="iStatus" aria-label="Status">${k < 0 ? '<option value="">No status</option>' : ''}${wf.statuses.map((s, n) =>
+          `<option${n === k ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>`
+      : `<b>${esc(wf.statuses[k] ?? 'No status')}</b>`;
+    const others = i.labels.filter((l) => !wf.lower.includes(l.name.toLowerCase()));
+    const known = [...knownLabels().values()].filter((l) => !wf.lower.includes(l.name.toLowerCase()) && !i.labels.some((x) => x.name === l.name));
+    const mrs = detail?.mrs ?? i.mrs;
+    const next = suggestion({ ...i, mrs }, src);
+    $('dBody').innerHTML =
+      `<a class="btn" href="${esc(i.web_url)}" target="_blank">Open in GitLab ↗</a>` +
+      `<div class="i-row">Status ${status}${next ? `<button type="button" class="suggest" data-to="${esc(next)}">→ ${esc(next)}</button>` : ''}</div>` +
+      `<div class="i-row">${others.map((l) => lbl(l, w ? `<button type="button" class="rm" data-rm="${esc(l.name)}" aria-label="Remove ${esc(l.name)}">×</button>` : '')).join('')}` +
+      (w ? `<input id="iAdd" list="iAddList" placeholder="+ label" size="10"><datalist id="iAddList">${known.map((l) => `<option value="${esc(l.name)}">`).join('')}</datalist>` : '') + '</div>' +
+      `<h2>Merge requests <span class="count">${mrs?.length ?? '…'}</span></h2>` +
+      (!mrs ? '<div class="info">Loading…</div>' : `<div class="mrs-list">${mrs.map((m) => `<a class="mr" href="${esc(m.web_url)}" target="_blank">` +
+        `<b>${esc(m.path.split('/').pop())}!${esc(m.iid)} ${esc(m.title)}</b>` +
+        `<span class="info">${esc(m.state)} · ${esc(m.source_branch)} → ${esc(m.target_branch)} ${devBadge([m])}</span></a>`).join('') ||
+        '<div class="info">No linked merge requests.</div>'}</div>`) +
+      `<h2>Comments <span class="count">${detail?.notes.length ?? '…'}</span></h2>` +
+      (!detail ? '<div class="info">Loading…</div>' : `<div class="notes">${detail.notes.map((n) =>
+        `<div class="cmt"><div class="info">${esc(n.author)} · ${ago(n.created_at)}</div><div class="md">${safeHtml(n.html)}</div></div>`).join('') ||
+        '<div class="info">No comments yet.</div>'}</div>`) +
+      (w ? `<div class="i-note"><textarea id="iNote" placeholder="Write a comment… (Ctrl+Enter sends)">${esc(draft)}</textarea>` +
+        '<div><button type="button" class="btn primary" id="iSend">Comment</button></div></div>' : '');
+  };
+  const loadIssue = async () => {
+    const k = issueKey;
+    const r = await fetch(`/api/issue?key=${encodeURIComponent(k)}`).then((x) => x.json()).catch(() => ({ error: 'Could not reach the board server.' }));
+    if (k !== issueKey) return; // another issue was opened meanwhile
+    if (r.error) { toast(r.error, 'bad', 6000); detail = { notes: [], mrs: null }; } else detail = r;
+    showIssue();
+  };
+  const current = () => data.issues.find((x) => x.key === issueKey);
+  $('dBody').addEventListener('change', (e) => {
+    if (e.target.id === 'iStatus' && e.target.value) moveTo(current(), e.target.value);
+  });
+  $('dBody').addEventListener('click', async (e) => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) return setLabels(current(), [], [rm.dataset.rm]);
+    const s = e.target.closest('.suggest');
+    if (s && issueKey) return moveTo(current(), s.dataset.to);
+    if (e.target.id !== 'iSend') return;
+    const text = $('iNote').value.trim();
+    if (!text) return;
+    e.target.disabled = true;
+    const r = await jsonApi('POST', '/api/issue/note', { key: issueKey, body: text });
+    e.target.disabled = false;
+    if (!r.ok) return toast(r.error, 'bad', 6000);
+    $('iNote').value = '';
+    toast('Comment posted', 'good', 2500);
+    loadIssue();
+  });
+  $('dBody').addEventListener('keydown', (e) => {
+    if (e.target.id === 'iNote' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('iSend').click(); }
+    if (e.target.id === 'iAdd' && e.key === 'Enter' && e.target.value.trim()) {
+      e.preventDefault();
+      const name = e.target.value.trim();
+      // GitLab creates a label it does not know, so a typo would leave a stray label behind: ask first.
+      if (!knownLabels().has(name.toLowerCase()) && !confirm(`"${name}" is not on any issue here. GitLab will create it as a new label — add it?`)) return;
+      setLabels(current(), [name], []);
+    }
+  });
   const showMrs = () => {
     const row = data?.rows.find((r) => r.name === mrRepo);
     const ms = row?.mrs ?? [];
@@ -1075,6 +1398,7 @@ const drawer = (() => {
         `${m.conflicts ? ' · <span class="conflict">conflicts</span>' : ''}</span></a>`).join('') || '<div class="info">No open merge requests.</div>'}</div>`;
   };
   const show = () => {
+    if (issueKey) return showIssue();
     if (mrRepo) return showMrs();
     const c = cellIndex.get(key);
     if (!c) return;
@@ -1104,9 +1428,11 @@ const drawer = (() => {
       `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
       `<h2>Jobs</h2>${jobList(x.jobs)}${history}`;
   };
-  const open = (k, repo = null) => {
+  const open = (k, repo = null, issue = null) => {
     key = k;
     mrRepo = repo;
+    issueKey = issue;
+    detail = null;
     card.close();
     show();
     document.body.classList.add('drawer-open');
@@ -1114,7 +1440,7 @@ const drawer = (() => {
     $('dClose').focus({ preventScroll: true });
   };
   const close = () => {
-    key = mrRepo = null;
+    key = mrRepo = issueKey = null;
     document.body.classList.remove('drawer-open');
     $('drawer').setAttribute('aria-hidden', 'true');
   };
@@ -1131,7 +1457,11 @@ const drawer = (() => {
   $('scrim').addEventListener('click', close);
   $('dClose').addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settings.isOpen()) { close(); card.close(); } });
-  return { refresh: () => (key || mrRepo) && show() };
+  return {
+    // A live refresh would rebuild the issue drawer under the cursor (e.g. an open status menu), so issues refresh on change only.
+    refresh: (fromTick) => (key || mrRepo || (issueKey && !fromTick)) && show(),
+    openIssue: (k) => { open(null, null, k); loadIssue(); },
+  };
 })();
 
 // Notifications: the first load only records what already finished, so opening the page never floods.
