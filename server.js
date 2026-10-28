@@ -35,7 +35,9 @@ function writeConfig(cfg) {
   fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true, mode: 0o700 });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // owner-only on macOS/Linux
 }
-const sources = () => readConfig().sources ?? [];
+// Groups/projects on the Pipelines page. Each is its own tab, because teams tag differently (std-sit / webull-uat in one,
+// staging / prod in another): a tab may set its own env columns, DEV job and copy column, else it uses the defaults below.
+const sources = () => (readConfig().sources ?? []).map((s) => ({ name: '', ...s, key: `${s.kind}:${s.id}` }));
 // Groups/projects whose open issues are listed on My work (often not a repo on the board). Labels differ per project,
 // so each carries its own: statuses (workflow-status labels, in order), doneFrom (the first status where your part is
 // done: its due date no longer counts as late) and myLabels (labels that mean "yours" without being the assignee).
@@ -48,7 +50,13 @@ const envs = () => readConfig().envs ?? [];
 const devJob = () => readConfig().devJob ?? 'deploy_dev';
 // One env column gets a copy button that turns its version into the name handed on, e.g. {repo}-{version}.
 const copy = () => ({ env: readConfig().copyEnv ?? '', format: readConfig().copyFormat || '{repo}-{version}' });
-const columns = () => [devJob() ? 'DEV' : 'main', ...envs()];
+// A tab's effective settings: its own where set (an empty env list or job means "use the default"), else the defaults.
+function tabOf(src) {
+  const envList = src.envs?.length ? src.envs : envs(), dev = src.devJob || devJob();
+  return { envs: envList, devJob: dev, columns: [dev ? 'DEV' : 'main', ...envList],
+    copy: { env: src.copyEnv || copy().env, format: src.copyFormat || copy().format } };
+}
+const allEnvs = () => [...new Set([...envs(), ...sources().flatMap((s) => s.envs ?? [])])];
 const noGitlab = () => Object.assign(new Error('Set your GitLab address in Settings first.'), { code: 'NO_GITLAB' });
 
 // Token lookup: the one saved from the Settings dialog wins; GITLAB_TOKEN is the fallback for people who already have it.
@@ -146,11 +154,14 @@ async function resolveSource(input, tok) {
   }
 }
 
-// "main" -> main column; "<env>-<version>" (version starts with a digit) -> that env's column.
+// "main" -> main column; "<env>-<version>" (version starts with a digit) -> that env's column. Some teams put a short repo
+// name first ("auth-imp-1.0.37" = env imp), so the env may also follow other segments. The longest matching env wins,
+// so "fw-sit-0.1.15" lands in fw-sit when both sit and fw-sit are columns. Envs are validated as [a-z0-9_-], so no escaping.
 function column(ref, envList = envs()) {
   if (ref === 'main') return ['main', null];
-  const env = envList.find((e) => ref.toLowerCase().startsWith(`${e.toLowerCase()}-`) && /^\d/.test(ref.slice(e.length + 1)));
-  return env ? [env, ref.slice(env.length + 1)] : null;
+  const lower = ref.toLowerCase();
+  const env = envList.filter((e) => new RegExp(`(^|-)${e.toLowerCase()}-\\d`).test(lower)).sort((a, b) => b.length - a.length)[0];
+  return env ? [env, ref.slice(lower.lastIndexOf(`${env.toLowerCase()}-`) + env.length + 1)] : null;
 }
 
 // Jobs of a finished pipeline never change, so they are reused until the pipeline's updated_at moves (e.g. a retry).
@@ -159,15 +170,15 @@ let jobsCache = new Map();
 // A busy day of feature-branch/MR pipelines can push main or the last tag out of the scanned window. Such a column has
 // had no new pipeline since (a new one would be inside the window), so its direct lookup is safe to cache for a while.
 const fallbackCache = new Map();
-async function fallback(get, projectId, col) {
+async function fallback(get, projectId, col, envList) {
   const key = `${projectId}:${col}`;
   const hit = fallbackCache.get(key);
   if (hit && Date.now() - hit.at < FALLBACK_MS) return hit.pl;
   try {
     let ref = col;
     if (col !== 'main') {
-      const tags = await get(`/projects/${projectId}/repository/tags?order_by=version&sort=desc&search=%5E${col}-&per_page=1`);
-      ref = tags[0]?.name;
+      const tags = await get(`/projects/${projectId}/repository/tags?order_by=version&sort=desc&search=${encodeURIComponent(`${col}-`)}&per_page=20`);
+      ref = tags.find((t) => column(t.name, envList)?.[0] === col)?.name; // "sit-" also finds fw-sit tags: keep this column's own
     }
     const pl = ref ? (await get(`/projects/${projectId}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`))[0] ?? null : null;
     fallbackCache.set(key, { at: Date.now(), pl });
@@ -193,7 +204,7 @@ async function refLabel(get, projectId, ref) {
 
 // The branch a pipeline's code came from. A tag pipeline (the env columns) has no branch of its own, so it is the branch
 // whose pipeline built the same commit, else a branch that contains it. Cached per commit; a failure retries next sweep.
-const isTag = (ref) => ref !== 'main' && (TAG.test(ref) || !!column(ref));
+const isTag = (ref) => ref !== 'main' && (TAG.test(ref) || !!column(ref, allEnvs()));
 const tagBranch = new Map();
 async function branchOf(get, projectId, ref, sha) {
   if (ref.startsWith('refs/merge-requests/')) {
@@ -235,6 +246,13 @@ async function listProjects(get) {
     }
   }));
   const projects = [...byId.values()].filter((p) => !isHidden(p));
+  // Each repo sits in one tab: the source that lists it by itself, else the deepest group holding it.
+  const srcs = sources();
+  projects.forEach((p) => {
+    p.src = (srcs.find((x) => x.kind === 'project' && x.id === p.id) ??
+      srcs.filter((x) => x.kind === 'group' && p.path_with_namespace.toLowerCase().startsWith(`${x.path.toLowerCase()}/`))
+        .sort((a, b) => b.path.length - a.path.length)[0])?.key;
+  });
   // Same repo name in two groups: show the full path for those, so the rows stay distinguishable.
   const count = new Map();
   projects.forEach((p) => count.set(p.path, (count.get(p.path) || 0) + 1));
@@ -393,7 +411,6 @@ async function build() {
   const tok = token().value;
   if (!tok) throw Object.assign(new Error('No GitLab token yet. Add one in Settings.'), { code: 'NO_TOKEN' });
   const get = gitlab(tok);
-  const cols = columns(), envList = envs(), dev = devJob();
 
   const nextJobs = new Map();
   const sweep = new Map(); // one fetch per pipeline per sweep, however many columns ask for it
@@ -428,7 +445,8 @@ async function build() {
   const finished = [];
 
   const rows = await Promise.all(projects.map(async (p) => {
-    const row = { name: p.label, path: p.path_with_namespace, url: p.web_url, cells: {} };
+    const row = { id: p.id, src: p.src, name: p.label, path: p.path_with_namespace, url: p.web_url, cells: {} };
+    const { columns: cols, envs: envList, devJob: dev } = tabOf(sources().find((x) => x.key === p.src) ?? {});
     // Open MRs for the badge under the repo name; a failure only hides the badge, never the row.
     const mrs = get(`/projects/${p.id}/merge_requests?state=opened&order_by=updated_at&per_page=50`)
       .then((ms) => ms.map((m) => ({ iid: m.iid, title: m.title, web_url: m.web_url, author: m.author?.name,
@@ -450,7 +468,7 @@ async function build() {
     }
     for (const c of cols) {
       if (c === 'DEV' || picks[c]) continue;
-      const pl = await fallback(get, p.id, c);
+      const pl = await fallback(get, p.id, c, envList);
       if (pl) picks[c] = withJobs(p.id, pl, { version: column(pl.ref, envList)?.[1] ?? null });
     }
     for (const [c, pick] of Object.entries(picks)) row.cells[c] = await pick;
@@ -469,7 +487,7 @@ async function build() {
       if (now) row.cells.DEV = { ...now, history };
       // A repo whose pipelines deploy under another job name still shows its latest main pipeline rather than nothing.
       else {
-        const main = row.cells.main ?? await fallback(get, p.id, 'main').then((pl) => pl && withJobs(p.id, pl, {}));
+        const main = row.cells.main ?? await fallback(get, p.id, 'main', envList).then((pl) => pl && withJobs(p.id, pl, {}));
         if (main) row.cells.DEV = { ...main, version: 'main' };
       }
       delete row.cells.main;
@@ -482,9 +500,8 @@ async function build() {
   const iss = await issues;
   return {
     at: new Date().toISOString(),
-    columns: cols,
-    copy: copy(),
-    sources: sources().map((s) => s.path),
+    tabs: sources().map((s) => ({ key: s.key, kind: s.kind, id: s.id, path: s.path, name: s.name, own: { envs: s.envs ?? [], devJob: s.devJob ?? '', copyEnv: s.copyEnv ?? '', copyFormat: s.copyFormat ?? '' }, ...tabOf(s) })),
+    defaults: { envs: envs(), devJob: devJob(), copy: copy() },
     warnings: [...warnings, ...iss.warnings],
     issues: iss.list,
     issueSources: issueSources(),
@@ -501,28 +518,73 @@ let me = null; // the token owner, so the page can tell "my pipelines" apart
 let canWrite = null; // the token has the api scope: My work can move status, edit labels and comment
 
 // Every open tab shares one cached snapshot, so GitLab sees at most one sweep per CACHE_MS.
+// A sweep takes seconds (a minute when nothing is cached), so the page is never made to wait for one: it gets the last
+// snapshot at once (its "updated" time says how old) while a fresh sweep runs behind it. Only an empty cache waits.
 // gen moves whenever the token or the repo list changes, so a sweep started before that is never cached or shown.
 let cache = { at: 0, data: null };
 let inflight = null;
 let gen = 0;
-function board() {
-  if (Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.data);
-  if (inflight) return inflight;
+let sweepError = null; // the last background sweep's failure, shown with the snapshot it could not replace
+function sweep() {
   const g = gen;
   const p = build()
-    .then((data) => (g === gen ? (cache = { at: Date.now(), data }).data : board())) // settings changed: start over
+    .then((data) => {
+      if (g !== gen) return board(); // settings changed: start over
+      cache = { at: Date.now(), data };
+      sweepError = null;
+      saveSnapshot();
+      return data;
+    }, (e) => { if (g === gen) sweepError = { message: e.message, code: e.code }; throw e; })
     .finally(() => { if (inflight === p) inflight = null; });
   return (inflight = p);
+}
+function board() {
+  if (Date.now() - cache.at >= CACHE_MS && !inflight) sweep().catch(() => {}); // a failure is kept in sweepError
+  return cache.data ? Promise.resolve({ ...cache.data, sweepError }) : inflight;
 }
 function resetData({ token: tokenChanged = false } = {}) {
   gen++;
   cache = { at: 0, data: null };
   issueCache = { at: 0, data: null };
   inflight = null;
-  if (tokenChanged) { jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); mrCache.clear(); runnerInfo.clear(); me = canWrite = null; }
+  sweepError = null;
+  if (tokenChanged) {
+    jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); mrCache.clear(); runnerInfo.clear(); me = canWrite = null;
+    fs.rm(SNAPSHOT_FILE, { force: true }, () => {}); // another account's issues must not show at the next start
+  }
 }
 
+// The last snapshot and the finished pipelines' jobs, kept on disk so a restart shows the board at once and its first
+// sweep reuses the jobs instead of fetching them all again (that is what makes a cold sweep take a minute).
+// Written at most once a minute, owner-only like the config.
+const SNAPSHOT_FILE = path.join(path.dirname(CONFIG_FILE), 'snapshot.json');
+let savedAt = 0;
+function saveSnapshot() {
+  if (Date.now() - savedAt < 60000) return;
+  savedAt = Date.now();
+  fs.promises.writeFile(SNAPSHOT_FILE, JSON.stringify({ data: cache.data, jobs: [...jobsCache] }), { mode: 0o600 }).catch(() => {});
+}
+try {
+  const s = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+  cache = { at: 0, data: s.data }; // at 0: shown at once, replaced by the first sweep
+  jobsCache = new Map(s.jobs);
+} catch {} // no snapshot yet (first run) or unreadable: start empty
+
 /* ---------- HTTP ---------- */
+
+// Env columns, DEV job and copy column as sent by Settings (the defaults) or a tab's ⚙ (its own) — checked the same way.
+function tabSettings(body, fallbackEnvs = []) {
+  const envList = [...new Set((Array.isArray(body.envs) ? body.envs : []).map((e) => String(e).trim()).filter(Boolean))];
+  if (envList.length > 12 || envList.some((e) => !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/i.test(e) || e === 'main' || e === 'DEV')) {
+    return { error: 'Environments are tag prefixes like staging, prod or team-uat (letters, digits, - or _).' };
+  }
+  const job = String(body.devJob ?? '').trim();
+  if (job && !/^[\w .:/-]{1,100}$/.test(job)) return { error: 'That is not a valid job name.' };
+  const copyEnv = String(body.copyEnv ?? '').trim(), copyFormat = String(body.copyFormat ?? '').trim();
+  if (copyEnv && ![...envList, ...(envList.length ? [] : fallbackEnvs)].includes(copyEnv)) return { error: `Copy column "${copyEnv}" is not one of the environment columns.` };
+  if (copyFormat.length > 200) return { error: 'The copy format is too long.' };
+  return { envs: envList, devJob: job, copyEnv, copyFormat };
+}
 
 const send = (res, status, body) =>
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
@@ -611,15 +673,9 @@ const routes = {
     } catch {
       return send(res, 400, { error: 'GitLab address must be a URL like https://gitlab.example.com' });
     }
-    const envList = [...new Set((Array.isArray(body.envs) ? body.envs : []).map((e) => String(e).trim()).filter(Boolean))];
-    if (envList.length > 12 || envList.some((e) => !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/i.test(e) || e === 'main' || e === 'DEV')) {
-      return send(res, 400, { error: 'Environments are tag prefixes like staging, prod or team-uat (letters, digits, - or _).' });
-    }
-    const job = String(body.devJob ?? '').trim();
-    if (job && !/^[\w .:/-]{1,100}$/.test(job)) return send(res, 400, { error: 'That is not a valid job name.' });
-    const copyEnv = String(body.copyEnv ?? '').trim(), copyFormat = String(body.copyFormat ?? '').trim();
-    if (copyEnv && !envList.includes(copyEnv)) return send(res, 400, { error: `Copy column "${copyEnv}" is not one of the environment columns.` });
-    if (copyFormat.length > 200) return send(res, 400, { error: 'The copy format is too long.' });
+    const t = tabSettings(body);
+    if (t.error) return send(res, 400, t);
+    const { envs: envList, devJob: job, copyEnv, copyFormat } = t;
     const before = readConfig();
     writeConfig({ ...before, gitlab: gitlabValue, envs: envList, devJob: job, copyEnv, copyFormat });
     resetData({ token: before.gitlab !== gitlabValue });
@@ -642,6 +698,34 @@ const routes = {
     writeConfig({ ...cfg, issueSources: list });
     resetData();
     send(res, 200, { ok: true });
+  },
+  // A Pipelines tab's own name, env columns, DEV job and copy column (the ⚙ on that tab); empty fields use the defaults.
+  'PUT /api/pipe-source': async (req, res, body) => {
+    const name = String(body.name ?? '').trim();
+    if (name.length > 40) return send(res, 400, { error: 'Keep the name under 40 characters.' });
+    const t = tabSettings(body, envs());
+    if (t.error) return send(res, 400, t);
+    const cfg = readConfig();
+    const list = cfg.sources ?? [];
+    const i = list.findIndex((s) => s.kind === body.kind && s.id === body.id);
+    if (i < 0) return send(res, 404, { error: 'That group is no longer in Settings.' });
+    list[i] = { ...list[i], name, ...t };
+    writeConfig({ ...cfg, sources: list });
+    resetData();
+    send(res, 200, { ok: true });
+  },
+  // Tag prefixes the repos of a tab actually use ("std-sit-1.4.2" -> std-sit), most used first, to pick env columns from.
+  'GET /api/tag-prefixes': async (req, res) => {
+    const key = new URL(req.url, 'http://x').searchParams.get('src');
+    const tok = token().value;
+    const ids = (cache.data?.rows ?? []).filter((r) => r.src === key).map((r) => r.id).slice(0, 20); // ponytail: 20 repos is a fair sample
+    if (!tok || !ids.length) return send(res, 400, { error: 'Wait for the board to load this tab first.' });
+    const count = new Map();
+    await Promise.all(ids.map((id) => gitlab(tok)(`/projects/${id}/repository/tags?order_by=updated&per_page=100`).then((tags) =>
+      // Both the whole prefix and its last segment: "auth-imp-1.0.37" offers auth-imp and imp, the env shared across repos.
+      new Set(tags.flatMap((t) => { const p = t.name.match(/^([a-z][\w-]*?)-v?\d[\w.]*$/i)?.[1]?.toLowerCase(); return p ? [p, p.split('-').pop()] : []; }))
+        .forEach((p) => count.set(p, (count.get(p) ?? 0) + 1)), () => {})));
+    send(res, 200, { prefixes: [...count].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 20).map(([prefix, repos]) => ({ prefix, repos })) });
   },
   // The issue boards of a source with their label columns in order — a ready-made workflow to fill the status labels from.
   'GET /api/boards': async (req, res) => {
@@ -682,7 +766,7 @@ const routes = {
     const [pid, iid] = key.split(':');
     try {
       const i = await gitlab(token().value)(`/projects/${pid}/issues/${iid}`, { method: 'PUT', body: { add_labels: add.join(','), remove_labels: remove.join(',') } });
-      issueCache.at = cache.at = 0;
+      resetData(); // the next refresh waits for GitLab's own answer instead of showing the old snapshot
       send(res, 200, { ok: true, labels: i.labels });
     } catch (e) { send(res, 502, { error: e.message }); }
   },
@@ -692,7 +776,7 @@ const routes = {
     const [pid, iid] = key.split(':');
     try {
       const n = await gitlab(token().value)(`/projects/${pid}/issues/${iid}/notes`, { method: 'POST', body: { body: text } });
-      issueCache.at = cache.at = 0;
+      resetData(); // the next refresh waits for GitLab's own answer instead of showing the old snapshot
       send(res, 200, { ok: true, id: n.id }); // the page reloads the comments to get GitLab's rendered HTML
     } catch (e) { send(res, 502, { error: e.message }); }
   },

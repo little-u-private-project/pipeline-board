@@ -41,7 +41,6 @@
   /* Header */
   header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   h1 { font-size: 18px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
-  .scope { color: var(--muted); }
   .live { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border-radius: 999px; background: var(--panel);
           border: 1px solid var(--line); color: var(--muted); font-size: 12px; margin-left: auto; }
   .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
@@ -85,7 +84,8 @@
   .empty-note { padding: 14px; border-radius: 12px; border: 1px dashed var(--line-strong); color: var(--muted); background: var(--panel); }
 
   /* Board */
-  .board-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
+  .board-wrap { background: var(--panel); overflow: auto; }
+  .pipe-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   table { border-collapse: separate; border-spacing: 0; width: 100%; }
   th { position: sticky; top: 0; z-index: 1; background: var(--panel); text-align: left; font-size: 11px; font-weight: 600;
        text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -218,6 +218,11 @@
   .r-tile b { font-size: 26px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .r-tile span { color: var(--muted); font-size: 12px; }
   .r-tile.busy b { color: var(--running); } .r-tile.idle b { color: var(--success); } .r-tile.off b { color: var(--idle); } .r-tile.wait b { color: var(--pending); }
+  .prefixes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .prefixes button { font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; cursor: pointer;
+                     border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); }
+  .prefixes button:hover { border-color: var(--running); color: var(--running); }
+  .prefixes button small { color: var(--muted); font-family: inherit; }
   .r-scope { color: var(--faint); font-size: 12px; font-weight: 400; }
   .r-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
   .rc { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; }
@@ -296,11 +301,11 @@
   button.btn { font: inherit; cursor: pointer; }
 
   /* Settings dialog */
-  :is(#settings, #srcDlg, #help) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
+  :is(#settings, #srcDlg, #pipeDlg, #help) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
               background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
-  :is(#settings, #srcDlg, #help)[open] { animation: pop .22s var(--ease-out); }
-  :is(#settings, #srcDlg, #help)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
-  :is(#settings, #srcDlg, #help) form { padding: 18px 20px 20px; }
+  :is(#settings, #srcDlg, #pipeDlg, #help)[open] { animation: pop .22s var(--ease-out); }
+  :is(#settings, #srcDlg, #pipeDlg, #help)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
+  :is(#settings, #srcDlg, #pipeDlg, #help) form { padding: 18px 20px 20px; }
   #help { width: min(620px, calc(100vw - 32px)); }
   #help h4 { margin: 16px 0 6px; font-size: 13px; }
   #help ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
@@ -308,8 +313,8 @@
   #help .behind { margin-top: 0; }
   .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .s-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
-  :is(#settings, #srcDlg, #help) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-  :is(#settings, #srcDlg, #help) .x:hover { background: var(--hover); color: var(--text); }
+  :is(#settings, #srcDlg, #pipeDlg, #help) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  :is(#settings, #srcDlg, #pipeDlg, #help) .x:hover { background: var(--hover); color: var(--text); }
   .s-status { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; margin-bottom: 14px; }
   .s-status b { font-weight: 600; }
   .s-status.ok { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
@@ -331,7 +336,7 @@
   .s-actions { display: flex; gap: 8px; align-items: center; }
   .s-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
   .s-hint { font-weight: 400; color: var(--faint); }
-  :is(#settings, #srcDlg) { max-height: calc(100vh - 32px); }
+  :is(#settings, #srcDlg, #pipeDlg) { max-height: calc(100vh - 32px); }
   .s-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .s-section h4 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
   .s-section .s-help { margin: 2px 0 10px; }
@@ -466,7 +471,6 @@
       <a href="/issues" data-page="issues">My work <span id="tabIss"></span></a>
       <a href="/runners" data-page="runners">Runners <span id="tabRun"></span></a>
     </nav>
-    <span class="scope p-pipe" id="scope"></span>
     <span class="live" id="live"><i></i><span id="at">connecting…</span></span>
     <button class="icon-btn" id="openHelp" title="How to use" aria-label="How to use" onclick="document.getElementById('help').showModal()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
@@ -572,7 +576,15 @@
 
   <section class="p-pipe">
     <h2>Latest pipeline per environment <span class="count" id="nrows">0</span></h2>
-    <div class="board-wrap"><table id="board"></table></div>
+    <div class="pipe-panel">
+      <div class="src-bar">
+        <nav class="tabs" id="pipeTabs" aria-label="Repository groups"></nav>
+        <button class="icon-btn" id="pipeGear" title="Columns for this group" aria-label="Columns for this group">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+      <div class="board-wrap"><table id="board"></table></div>
+    </div>
   </section>
 </div>
 
@@ -583,7 +595,8 @@
       <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
     </div>
     <div class="s-section first">
-      <h4>GitLab &amp; environments</h4>
+      <h4>GitLab &amp; default columns</h4>
+      <p class="s-help" style="margin-top:0">Each repository group is its own tab on Pipelines; its ⚙ can set its own columns. These are the defaults.</p>
       <label class="s-label" for="gUrl">GitLab address</label>
       <div class="s-row"><input type="text" id="gUrl" spellcheck="false" placeholder="https://gitlab.example.com"></div>
       <label class="s-label" for="gEnvs" style="margin-top:10px">Environment columns <span class="s-hint">— tag prefixes, in promotion order</span></label>
@@ -660,6 +673,32 @@
     </div>
   </form>
 </dialog>
+<dialog id="pipeDlg" aria-labelledby="pdTitle">
+  <form method="dialog">
+    <div class="s-head">
+      <h3 id="pdTitle"></h3>
+      <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
+    </div>
+    <div class="s-section first">
+      <label class="s-label" for="pdName">Name <span class="s-hint">— shown on the tab</span></label>
+      <div class="s-row"><input type="text" id="pdName" maxlength="40" spellcheck="false"></div>
+      <p class="s-help">Leave empty to use the last part of the path.</p>
+      <label class="s-label" for="pdEnvs">Environment columns <span class="s-hint">— tag prefixes, in promotion order</span></label>
+      <div class="s-row"><input type="text" id="pdEnvs" spellcheck="false"></div>
+      <div class="prefixes" id="pdPrefixes"></div>
+      <p class="s-help">Tags these repos use, most common first — click to add. A tag <code>std-sit-1.4.2</code> shows as 1.4.2 in the <b>std-sit</b> column.</p>
+      <label class="s-label" for="pdCopyEnv">Copy version <span class="s-hint">— column with a copy button, and what it copies</span></label>
+      <div class="s-row"><input type="text" id="pdCopyEnv" spellcheck="false" style="flex:0 1 140px"><input type="text" id="pdCopyFmt" spellcheck="false"></div>
+      <label class="s-label" for="pdDev" style="margin-top:10px">DEV deploy job</label>
+      <div class="s-row"><input type="text" id="pdDev" spellcheck="false"></div>
+      <p class="s-help">Any field left empty uses the default from ⚙ Settings (shown greyed).</p>
+      <div class="s-msg" id="pdMsg" role="alert"></div>
+      <div class="s-actions"><span style="flex:1"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button type="button" class="btn primary" id="pdSave">Save</button></div>
+    </div>
+  </form>
+</dialog>
 <dialog id="srcDlg" aria-labelledby="sdTitle">
   <form method="dialog" id="sdForm">
     <div class="s-head">
@@ -694,6 +733,7 @@
     <div class="s-head"><h3 id="hTitle">วิธีใช้ Pipeline Board</h3><button class="x" aria-label="Close">×</button></div>
     <h4>หน้า Pipelines</h4>
     <ul>
+      <li><b>แท็บ</b> = group / project ใน Settings → Repositories แต่ละแท็บมีคอลัมน์ของตัวเอง · กด ⚙ ข้างแท็บเพื่อตั้ง env columns (มี prefix ที่ repo ใช้จริงให้กดเลือก) · เลขแดงบนแท็บ = ช่องที่ failed</li>
       <li>หนึ่งแถว = หนึ่ง repo · คอลัมน์ DEV = pipeline ล่าสุดที่ deploy ขึ้น DEV (จาก branch / MR / main ไหนก็ได้) · คอลัมน์ถัดไป = env จาก tag เช่น <code>staging-1.4.2</code></li>
       <li>สถานะ: <span class="pill s-success"><i></i>success</span><span class="pill s-running"><i></i>running</span><span class="pill s-failed"><i></i>failed</span> · แถบเล็กใต้สถานะ = stage ของ job ทีละช่อง</li>
       <li><span class="behind">behind staging 1.4.2</span> = env นี้เวอร์ชันเก่ากว่า env ก่อนหน้า</li>
@@ -815,9 +855,58 @@ $('board').addEventListener('click', (e) => {
   card.close();
 });
 
+$('pipeTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b) { store.set('pipeTab', b.dataset.tab); card.close(); render(); }
+});
+const pipeDlg = (() => {
+  const dlg = $('pipeDlg');
+  let tab = null;
+  const csv = (id) => $(id).value.split(',').map((v) => v.trim()).filter(Boolean);
+  async function open() {
+    tab = activeTab();
+    const def = data.defaults;
+    $('pdTitle').textContent = tab.path;
+    $('pdName').value = tab.name;
+    $('pdName').placeholder = tab.path.split('/').pop();
+    $('pdEnvs').value = tab.own.envs.join(', ');
+    $('pdEnvs').placeholder = def.envs.join(', ') || 'staging, prod';
+    $('pdCopyEnv').value = tab.own.copyEnv;
+    $('pdCopyEnv').placeholder = def.copy.env || 'column';
+    $('pdCopyFmt').value = tab.own.copyFormat;
+    $('pdCopyFmt').placeholder = def.copy.format;
+    $('pdDev').value = tab.own.devJob;
+    $('pdDev').placeholder = def.devJob || 'deploy_dev';
+    $('pdMsg').textContent = '';
+    $('pdPrefixes').innerHTML = '<span class="s-hint">Looking at tags…</span>';
+    dlg.showModal();
+    const r = await fetch(`/api/tag-prefixes?src=${encodeURIComponent(tab.key)}`).then((x) => x.json()).catch(() => ({ error: 'Could not reach the board server.' }));
+    $('pdPrefixes').innerHTML = r.error ? `<span class="s-hint">${esc(r.error)}</span>`
+      : r.prefixes.map((p) => `<button type="button" data-p="${esc(p.prefix)}" title="Used in ${p.repos} repos">${esc(p.prefix)} <small>${p.repos}</small></button>`).join('') ||
+        '<span class="s-hint">No version tags found in these repos.</span>';
+  }
+  $('pdPrefixes').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]');
+    if (b && !csv('pdEnvs').includes(b.dataset.p)) $('pdEnvs').value = [...csv('pdEnvs'), b.dataset.p].join(', ');
+  });
+  $('pdSave').addEventListener('click', async () => {
+    const r = await jsonApi('PUT', '/api/pipe-source', { kind: tab.kind, id: tab.id, name: $('pdName').value, envs: csv('pdEnvs'),
+      copyEnv: $('pdCopyEnv').value, copyFormat: $('pdCopyFmt').value, devJob: $('pdDev').value });
+    if (!r.ok) { $('pdMsg').className = 's-msg bad'; $('pdMsg').textContent = r.error; return; }
+    dlg.close();
+    toast(`Saved ${$('pdName').value.trim() || tab.path.split('/').pop()} — reloading its pipelines`, 'good', 3000);
+    tick();
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('pdSave').click(); } });
+  $('pipeGear').addEventListener('click', () => data?.tabs?.length && open());
+})();
+
 // Environment columns are listed in promotion order (Settings), so each one is compared with the one before it:
 // a column holding an older version than its predecessor hasn't been promoted yet.
-const envColumns = () => (data?.columns ?? []).filter((c) => c !== 'DEV' && c !== 'main');
+// Each repo group is a tab with its own columns (its teams tag differently); the pick is remembered per browser.
+const activeTab = () => data.tabs.find((t) => t.key === store.get('pipeTab')) ?? data.tabs[0] ?? { key: null, columns: [], copy: {} };
+const envColumns = () => (data ? activeTab().columns : []).filter((c) => c !== 'DEV' && c !== 'main');
 function behindOf(row, col) {
   const list = envColumns();
   const i = list.indexOf(col);
@@ -841,7 +930,7 @@ function cellHtml(row, col) {
   const flash = was && was !== x.status;
   const b = behindOf(row, col);
   const behind = b ? `<div class="behind" title="${esc(b.env)} has a newer tag than ${esc(col)}">behind ${esc(b.env)} ${esc(b.version)}</div>` : '';
-  const copyText = x.version && col === data.copy?.env && data.copy.format.replace(/\{(repo|version|tag|env)\}/g,
+  const copyText = x.version && col === activeTab().copy?.env && activeTab().copy.format.replace(/\{(repo|version|tag|env)\}/g,
     (_, k) => ({ repo: row.name, version: x.version, tag: x.ref, env: col })[k]);
   const copyBtn = copyText ? `<button type="button" class="copy" data-copy="${esc(copyText)}" title="Copy ${esc(copyText)}" aria-label="Copy ${esc(copyText)}">` +
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/>' +
@@ -867,12 +956,20 @@ function render() {
   renderIssues(d.issues);
   renderRunners(d);
 
+  const tab = activeTab();
+  const cols = tab.columns;
+  // A tab's badge counts its failed cells, so a red build in another group is not missed.
+  const failedIn = (t) => d.rows.filter((r) => r.src === t.key).reduce((n, r) => n + t.columns.filter((c) => r.cells[c]?.status === 'failed').length, 0);
+  setHtml('pipeTabs', d.tabs.map((t) => { const n = failedIn(t); return `<button type="button" data-tab="${esc(t.key)}" title="${esc(t.path)}"` +
+    `${t.key === tab.key ? ' aria-current="true"' : ''}>${esc(t.name || t.path.split('/').pop())}` +
+    `${n ? `<span class="count late" title="${n} failed">${n}</span>` : ''}</button>`; }).join(''));
+  $('pipeGear').hidden = !d.tabs.length;
   const q = $('q').value.trim().toLowerCase();
   const failedOnly = $('failedOnly').checked;
-  const failed = (r) => d.columns.some((c) => r.cells[c]?.status === 'failed');
+  const failed = (r) => cols.some((c) => r.cells[c]?.status === 'failed');
   const behind = (r) => envColumns().some((c) => behindOf(r, c));
-  const latest = (r) => d.columns.reduce((m, c) => (r.cells[c]?.updated_at > m ? r.cells[c].updated_at : m), '');
-  const rows = d.rows.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!failedOnly || r.error || failed(r)));
+  const latest = (r) => cols.reduce((m, c) => (r.cells[c]?.updated_at > m ? r.cells[c].updated_at : m), '');
+  const rows = d.rows.filter((r) => r.src === tab.key && (!q || r.name.toLowerCase().includes(q)) && (!failedOnly || r.error || failed(r)));
   // Every sort except Name falls back to latest activity, then name, so ties stay in a stable, useful order.
   const flag = { failed, behind }[$('sort').value];
   rows.sort((a, b) => $('sort').value === 'name' ? a.name.localeCompare(b.name)
@@ -882,24 +979,24 @@ function render() {
   cellIndex.clear();
   const rowHtml = (r) => `<tr><td class="svc"><a href="${esc(r.url)}/-/pipelines" target="_blank">${esc(r.name)}</a>` +
     `${r.mrs?.length ? `<button class="count mrs" data-repo="${esc(r.name)}" title="Open merge requests">MR ${r.mrs.length}</button>` : ''}` +
-    `${r.error ? `<div class="err-text">${esc(r.error)}</div>` : ''}</td>${d.columns.map((c) => cellHtml(r, c)).join('')}</tr>`;
+    `${r.error ? `<div class="err-text">${esc(r.error)}</div>` : ''}</td>${cols.map((c) => cellHtml(r, c)).join('')}</tr>`;
   // Grouping keeps the chosen sort inside each group; groups follow GROUPS order.
   const groups = $('group').value === 'type'
     ? GROUPS.map((g) => [g.name, rows.filter((r) => typeOf(r.name) === g.name)]).filter(([, rs]) => rs.length)
     : [[null, rows]];
   // A collapsed group still says how many of its cells failed or are running, so nothing hides a red build.
   const summary = (rs) => {
-    const all = rs.flatMap((r) => d.columns.map((c) => r.cells[c]).filter(Boolean));
+    const all = rs.flatMap((r) => cols.map((c) => r.cells[c]).filter(Boolean));
     const bad = all.filter((x) => x.status === 'failed').length;
     const act = all.filter((x) => ACTIVE.includes(x.status)).length;
     return `<span class="grp-sum">${bad ? `<span class="bad">● ${bad} failed</span> ` : ''}${act ? `<span class="act">● ${act} running</span>` : ''}</span>`;
   };
-  const html = `<thead><tr><th>Service</th>${d.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>` +
+  const html = `<thead><tr><th>Service</th>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>` +
     (rows.length ? groups.map(([name, rs]) => `<tbody${name && collapsed.has(name) ? ' class="collapsed"' : ''}>` +
-      (name ? `<tr class="grp" data-group="${esc(name)}"><td colspan="${d.columns.length + 1}"><span class="chev">▾</span>${esc(name)} ` +
+      (name ? `<tr class="grp" data-group="${esc(name)}"><td colspan="${cols.length + 1}"><span class="chev">▾</span>${esc(name)} ` +
         `<span class="count">${rs.length}</span>${summary(rs)}</td></tr>` : '') +
       rs.map(rowHtml).join('') + '</tbody>').join('')
-      : `<tbody><tr><td class="none" colspan="${d.columns.length + 1}">No service matches.</td></tr></tbody>`);
+      : `<tbody><tr><td class="none" colspan="${cols.length + 1}">No service matches.</td></tr></tbody>`);
   prevStatus = new Map([...cellIndex].map(([k, v]) => [k, v.x.status]));
   setHtml('board', html);
   card.reattach();
@@ -1682,6 +1779,7 @@ function setLive(state, text) {
   $('at').textContent = text;
 }
 let lastErrorCode = null;
+let soon = null; // the quick re-ask while an old snapshot is on screen
 const shownWarnings = new Set();
 async function tick() {
   try {
@@ -1689,14 +1787,16 @@ async function tick() {
     const d = await r.json();
     if (!r.ok) throw Object.assign(new Error(d.error), { code: d.code });
     lastErrorCode = null;
-    $('scope').textContent = d.sources.length > 2 ? `${d.sources.slice(0, 2).join(', ')} +${d.sources.length - 2}` : d.sources.join(', ');
-    $('scope').title = d.sources.join('\n');
     for (const w of d.warnings) if (!shownWarnings.has(w)) { shownWarnings.add(w); toast(w, 'warn', 8000); }
     data = d;
     render();
     notifyFinished(d);
     const t = new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setLive(+$('every').value ? 'on' : 'off', `${+$('every').value ? 'Live' : 'Paused'} · updated ${t}`);
+    // The server answers at once with its last snapshot and refreshes behind it, so an old one means a sweep is
+    // running: ask again shortly rather than at the next interval. A failed sweep keeps the old board on screen.
+    if (d.sweepError) setLive('err', `${d.sweepError.message} · showing ${t}`);
+    else setLive(+$('every').value ? 'on' : 'off', `${+$('every').value ? 'Live' : 'Paused'} · updated ${t}`);
+    if (!d.sweepError && Date.now() - Date.parse(d.at) > 20000) { clearTimeout(soon); soon = setTimeout(tick, 3000); }
   } catch (e) {
     const offline = e instanceof TypeError; // fetch itself failed: the local server is down
     setLive('err', offline ? 'Board server is not running' : e.message);
