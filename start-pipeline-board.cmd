@@ -4,4 +4,5 @@ curl.exe -s -o nul --max-time 2 http://127.0.0.1:8090/ || (
   wscript.exe "%~dp0run-hidden.vbs"
   timeout /t 2 /nobreak >nul
 )
-start "" http://localhost:8090
+rem ponytail: a second server.js finds the port taken, opens the app window (openBrowser) and exits.
+node "%~dp0server.js" --open

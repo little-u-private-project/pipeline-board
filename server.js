@@ -800,12 +800,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 const openFlag = globalThis.__BOARD_OPEN__ || process.argv.includes('--open');
-// Opens the board as its own app window (Edge/Chrome --app: no tabs or address bar, own taskbar icon);
+// Opens the board as its own app window (Chrome/Edge --app: no tabs or address bar, own taskbar icon);
 // falls back to the default browser when neither is installed.
 function openBrowser() {
   const url = `http://localhost:${PORT}`;
   const [cmd, args] = process.platform === 'win32'
-    ? ['cmd', ['/c', `start "" msedge --app=${url} || start "" chrome --app=${url} || start "" ${url}`]]
+    ? ['cmd', ['/c', `start "" chrome --app=${url} || start "" msedge --app=${url} || start "" ${url}`]]
     : process.platform === 'darwin'
       ? ['sh', ['-c', `open -na "Google Chrome" --args --app=${url} || open -na "Microsoft Edge" --args --app=${url} || open ${url}`]]
       : ['xdg-open', [url]];
