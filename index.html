@@ -1216,7 +1216,7 @@ function renderIssues(all) {
       `${i.why.includes('mentioned') ? '<span class="why" title="You were @mentioned (pending in your GitLab To-Do list)">@you</span>' : ''}` +
       devBadge(i.mrs ?? []) +
       (next ? `<button type="button" class="suggest" data-key="${esc(i.key)}" data-to="${esc(next)}" title="A linked MR is on DEV — move this issue to ${esc(next)}">→ ${esc(next)}</button>` : '') +
-      `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map(lbl).join('')}</span></span>` +
+      `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map((l) => lbl(l)).join('')}</span></span>` +
       `${dueHtml(i.due, isDone(i))}<span class="ms">${i.milestone ? `⚑ ${esc(i.milestone)}` : ''}</span><span class="who">${i.assignees.slice(0, 3).map(avatar).join('')}</span>` +
       `<span class="when">${ago(i.updated_at).replace(' ago', '')}</span>` +
       `<button type="button" class="pin${pinned ? ' on' : ''}" data-key="${esc(i.key)}" aria-pressed="${pinned}" title="${pinned ? 'Unpin' : 'Pin to Mine'}" aria-label="${pinned ? 'Unpin' : 'Pin'} #${esc(i.iid)}">` +
