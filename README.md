@@ -35,7 +35,18 @@
 - runner ทุกตัวที่ group / project บน board ใช้ได้ (runner แบบ shared ใช้ร่วมกันทั้งบริษัท) สรุปจำนวน Busy / Idle / Offline
 - การ์ดแต่ละตัวบอก OS, CPU, version, tag และสิ่งที่กำลังทำ: job อะไร repo ไหน ของใคร รันมานานแค่ไหน (กดไปหน้า log ได้)
 - **Waiting for a runner** = job ใน repo ของเราที่รอคิวอยู่ ถ้าไม่มี runner ที่ online ตัวไหนมี tag ตรง จะเตือนเป็นสีส้ม
+- กล่องตัวเลขด้านบนกดเพื่อกรองการ์ดได้ (Busy / Idle / Offline / Failed 24h)
+- **Failure log** = job ที่ fail ใน repo ของเราย้อนหลัง 7 วัน (เก็บไว้ที่ `~/.pipeline-board/failures.json`): runner ตัวไหน job อะไร เพราะอะไร ตอนไหน
+  แยกได้ว่า **runner ทำพัง** (runner system failure, stuck, API failure) หรือ **script ของ job เอง** fail — runner ที่พังเพราะตัวเอง 2 ครั้งขึ้นไปใน 24 ชม. ขึ้นป้าย Unhealthy
+  การ์ด runner บอกจำนวนที่ fail ใน 24 ชม. + ครั้งล่าสุด คลิกเพื่อกรอง log เฉพาะตัวนั้น
 - ข้อจำกัด: busy / idle เห็นได้ทุกตัว แต่ว่ารัน job อะไรจะรู้เฉพาะ job ใน repo ที่อยู่บน board เพราะ GitLab ให้ดูรายการ job ของ runner เฉพาะ admin
+
+## กระดิ่ง (Inbox) มุมขวาบน
+
+- รวม To-Do list ของ GitLab มาไว้ในแอป: มีคน **assign** ให้เรา, **@mention**, ขอให้ **review**, pipeline ของเรา fail, MR merge ไม่ได้
+- บวกอีกอย่างที่ GitLab ไม่มี To-Do ให้: issue ของเราถูกคนอื่น **ย้ายสถานะ** (เช่น QA ตีกลับ) — การย้ายเองในแอปจะไม่เด้ง
+- เลขแดง = ของใหม่ตั้งแต่เปิดกระดิ่งครั้งก่อน · คลิกรายการ = เปิด issue ในแผงด้านข้าง (Ctrl+คลิก = เปิดใน GitLab)
+- **✓ Done / Mark all done** = mark done ใน GitLab จริง (ต้องใช้ token สิทธิ์ `api`) · ติ๊ก **Desktop alert** เพื่อแจ้งเตือนบน desktop ตอนแอปเปิดอยู่
 
 ## ก่อนใช้
 
@@ -84,4 +95,4 @@
 - Build โปรแกรมสำเร็จรูป: ต้องมี [Bun](https://bun.sh) (หรือ `npx bun`) แล้ว `bun build.js` → ได้ `dist/PipelineBoard-windows.zip` และ `dist/PipelineBoard-mac.zip`
 - ไฟล์: `server.js` (ดึงข้อมูล GitLab ผ่าน REST + GraphQL และ API ของหน้าเว็บ), `index.html` (หน้าเว็บทั้งหมด ทั้ง 3 หน้า), `app.js` (entry ของตัว build)
 - หน้าเว็บไม่รอ GitLab: server ตอบด้วยข้อมูลรอบล่าสุดทันทีแล้วดึงรอบใหม่เบื้องหลัง (มีแค่ตอนยังไม่เคยมีข้อมูลเลยที่ต้องรอ) และเก็บ jobs ของ pipeline ที่จบแล้วลง snapshot ทำให้รอบแรกหลังเปิดแอปเหลือ ~12 วินาทีจาก ~50
-- ภาระต่อ GitLab: board ทั้งหมดดึงรอบเดียวทุก 10 วินาทีไม่ว่าเปิดกี่แท็บ, issue ทุก 1 นาที, MR ที่ผูกกับ issue ของเราทุก 5 นาที, รายละเอียด runner ทุก 10 นาที — การเขียนเกิดเฉพาะตอนกดเองเท่านั้น
+- ภาระต่อ GitLab: board ทั้งหมดดึงรอบเดียวทุก 10 วินาทีไม่ว่าเปิดกี่แท็บ, issue และ To-Do ทุก 1 นาที, MR ที่ผูกกับ issue ของเราทุก 5 นาที, รายละเอียด runner ทุก 10 นาที — การเขียนเกิดเฉพาะตอนกดเองเท่านั้น

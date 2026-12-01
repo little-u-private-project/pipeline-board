@@ -96,7 +96,7 @@ const gitlab = (tok) => async (p, { method = 'GET', body } = {}) => {
   if (r.status === 401) throw Object.assign(new Error('GitLab rejected the token (expired or revoked). Update it in Settings.'), { code: 'TOKEN_REJECTED' });
   if (r.status === 403 && method !== 'GET') throw Object.assign(new Error('GitLab refused: the token needs the api scope (or you lack permission on this project).'), { status: 403 });
   if (!r.ok) throw Object.assign(new Error(`GitLab ${r.status} on ${p.split('?')[0]}`), { status: r.status });
-  return r.json();
+  return r.status === 204 ? null : r.json(); // e.g. "mark all To-Dos done" answers with no body
 };
 
 // Checks a token the way the board will use it, and says exactly what is missing.
@@ -277,10 +277,9 @@ async function openIssues(get) {
   const srcOf = (projectPath) => srcs.filter((s) => `${projectPath.toLowerCase()}/`.startsWith(`${s.path.toLowerCase()}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
 
-  const mentioned = new Set((await get('/todos?type=Issue&state=pending&per_page=100').catch(() => []))
-    .filter((t) => ['mentioned', 'directly_addressed'].includes(t.action_name) && t.target?.state === 'opened' &&
-      srcOf(t.project?.path_with_namespace ?? ''))
-    .map((t) => `${t.project.id}:${t.target.iid}`));
+  const mentioned = new Set((await pendingTodos(get))
+    .filter((t) => t.key && ['mentioned', 'directly_addressed'].includes(t.action) && t.state === 'opened' && srcOf(t.project))
+    .map((t) => t.key));
 
   // Lists that must be complete are paged; 10 × 100 open issues per filter is plenty.
   const every = async (p) => { const out = []; for (let n = 1; n <= 10; n++) { const b = await get(`${p}&page=${n}`); out.push(...b); if (b.length < 100) break; } return out; };
@@ -330,6 +329,23 @@ async function openIssues(get) {
   const data = { list: list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)), warnings };
   issueCache = { at: Date.now(), data };
   return data;
+}
+
+// The inbox is GitLab's own To-Do list: GitLab already records "assigned you", "@mentioned you", "review requested",
+// "your pipeline failed", "MR can't be merged"..., so nothing is diffed here, and marking one done in either place clears
+// both. Fetched at the issues' cadence; tabs and openIssues() share one request. A failure keeps the last list.
+let todoCache = { at: 0, p: null };
+function pendingTodos(get) {
+  if (!todoCache.p || Date.now() - todoCache.at >= ISSUE_MS) {
+    const last = todoCache.p;
+    todoCache = { at: Date.now(), p: get('/todos?state=pending&per_page=100').then((ts) => ts.map((t) => ({
+      id: t.id, action: t.action_name, type: t.target_type, author: t.author?.name ?? '', at: t.created_at,
+      title: t.target?.title ?? '', url: t.target_url, project: t.project?.path_with_namespace ?? '', state: t.target?.state ?? null,
+      ref: t.target?.references?.full ?? t.target?.reference ?? '', body: String(t.body ?? '').slice(0, 300),
+      key: t.target_type === 'Issue' && t.project && t.target?.iid ? `${t.project.id}:${t.target.iid}` : null, // opens the issue drawer
+    })), () => last ?? []) };
+  }
+  return todoCache.p;
 }
 
 // MRs linked to an issue ("Closes #12", "Related to #12", or the issue's own "Create merge request"), with every commit
@@ -413,12 +429,14 @@ async function build() {
   const get = gitlab(tok);
 
   const nextJobs = new Map();
+  const names = new Map(); // project id -> row name, for the failure log
   const sweep = new Map(); // one fetch per pipeline per sweep, however many columns ask for it
   const jobsOf = (projectId, pl) => {
     if (!sweep.has(pl.id)) {
       const hit = jobsCache.get(pl.id);
       const fresh = hit && hit.updated_at === pl.updated_at && !ACTIVE.includes(pl.status);
       sweep.set(pl.id, (fresh ? Promise.resolve(hit.jobs) : get(`/projects/${projectId}/pipelines/${pl.id}/jobs?per_page=100`)
+        .then((js) => { js.forEach((j) => noteFailure(names.get(projectId), pl, j)); return js; }) // cached jobs were noted when fetched
         .then((js) => js.sort((a, b) => a.id - b.id).map((j) => ({
           stage: j.stage, name: j.name, status: j.status, duration: j.duration, web_url: j.web_url, user: j.user?.name, username: j.user?.username,
           id: j.id, runner: j.runner?.id ?? null, started_at: j.started_at, created_at: j.created_at, tags: j.tag_list ?? [],
@@ -436,10 +454,12 @@ async function build() {
   const labelled = async (projectId, pl, extra) => withJobs(projectId, pl, { ...extra, version: await refLabel(get, projectId, pl.ref) });
 
   const { projects, warnings } = await listProjects(get);
+  projects.forEach((p) => names.set(p.id, p.label));
   me ??= await get('/user').then((u) => ({ username: u.username, name: u.name })).catch(() => null);
   // Unknown scopes (a non-personal token) still offer the buttons: GitLab answers a refused write with a clear error.
   canWrite ??= await get('/personal_access_tokens/self').then((s) => s.scopes.includes('api'), () => true);
   const issues = openIssues(get);
+  const todos = pendingTodos(get);
   const runnerList = runners(get);
   const running = [];
   const finished = [];
@@ -512,6 +532,8 @@ async function build() {
     me,
     canWrite,
     runners: await runnerList,
+    todos: await todos,
+    failures: recentFailures(),
   };
 }
 let me = null; // the token owner, so the page can tell "my pipelines" apart
@@ -533,6 +555,7 @@ function sweep() {
       cache = { at: Date.now(), data };
       sweepError = null;
       saveSnapshot();
+      saveFailures();
       return data;
     }, (e) => { if (g === gen) sweepError = { message: e.message, code: e.code }; throw e; })
     .finally(() => { if (inflight === p) inflight = null; });
@@ -546,12 +569,45 @@ function resetData({ token: tokenChanged = false } = {}) {
   gen++;
   cache = { at: 0, data: null };
   issueCache = { at: 0, data: null };
+  todoCache = { at: 0, p: null };
   inflight = null;
   sweepError = null;
   if (tokenChanged) {
     jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); mrCache.clear(); runnerInfo.clear(); me = canWrite = null;
     fs.rm(SNAPSHOT_FILE, { force: true }, () => {}); // another account's issues must not show at the next start
+    failures.clear(); fs.rm(FAIL_FILE, { force: true }, () => {});
   }
+}
+
+// Failed jobs seen in the watched repos, kept a week on disk so the Runners page can say which runner failed, why
+// (GitLab's failure_reason: runner_system_failure points at the runner, script_failure at the code) and when.
+// Only jobs a runner picked up count, and allow_failure jobs don't. A runner's own job list is admin-only, so jobs from
+// repos outside the board are not seen — same limit as "what is it running".
+const FAIL_FILE = path.join(path.dirname(CONFIG_FILE), 'failures.json');
+const FAIL_KEEP = 7 * 86400000;
+let failures = new Map(); // job id -> failure
+let failDirty = false;
+try { failures = new Map(JSON.parse(fs.readFileSync(FAIL_FILE, 'utf8')).map((f) => [f.id, f])); } catch {} // none yet
+function noteFailure(project, pl, j) {
+  if (j.status !== 'failed' || j.allow_failure || !j.runner || failures.has(j.id)) return;
+  failures.set(j.id, {
+    id: j.id, at: j.finished_at ?? pl.updated_at, runner: j.runner.id, runnerName: j.runner.description || `#${j.runner.id}`,
+    project: project ?? '', job: j.name, stage: j.stage, reason: j.failure_reason || 'unknown_failure', user: j.user?.name ?? '',
+    ref: pl.ref.replace(/^refs\/merge-requests\/(\d+)\/head$/, 'MR !$1'), url: j.web_url,
+  });
+  failDirty = true;
+}
+// Newest first, last 7 days, at most 500 — also what is kept on disk.
+function recentFailures() {
+  const cut = new Date(Date.now() - FAIL_KEEP).toISOString();
+  return [...failures.values()].filter((f) => f.at >= cut).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 500);
+}
+function saveFailures() {
+  if (!failDirty) return;
+  failDirty = false;
+  const keep = recentFailures();
+  failures = new Map(keep.map((f) => [f.id, f]));
+  fs.promises.writeFile(FAIL_FILE, JSON.stringify(keep), { mode: 0o600 }).catch(() => {});
 }
 
 // The last snapshot and the finished pipelines' jobs, kept on disk so a restart shows the board at once and its first
@@ -780,6 +836,17 @@ const routes = {
       send(res, 200, { ok: true, id: n.id }); // the page reloads the comments to get GitLab's rendered HTML
     } catch (e) { send(res, 502, { error: e.message }); }
   },
+  // Inbox: mark one To-Do (or all of them) done in GitLab — needs the api scope. The page hides the item at once; the
+  // next sweep fetches the To-Do list again instead of waiting out its minute.
+  'POST /api/todo/done': async (req, res, body) => {
+    const id = Number(body.id);
+    if (!body.all && !(Number.isInteger(id) && id > 0)) return send(res, 400, { error: 'Not a To-Do.' });
+    try {
+      await gitlab(token().value)(body.all ? '/todos/mark_as_done' : `/todos/${id}/mark_as_done`, { method: 'POST', body: {} });
+      todoCache = { at: 0, p: null };
+      send(res, 200, { ok: true });
+    } catch (e) { send(res, 502, { error: e.message }); }
+  },
   'POST /api/quit': async (req, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); },
 };
 
@@ -800,14 +867,13 @@ const server = http.createServer(async (req, res) => {
 });
 
 const openFlag = globalThis.__BOARD_OPEN__ || process.argv.includes('--open');
-// Opens the board as its own app window (Chrome/Edge --app: no tabs or address bar, own taskbar icon);
-// falls back to the default browser when neither is installed.
+// Opens the board as a normal tab in the default browser (was a separate Chrome/Edge --app window).
 function openBrowser() {
   const url = `http://localhost:${PORT}`;
   const [cmd, args] = process.platform === 'win32'
-    ? ['cmd', ['/c', `start "" chrome --app=${url} || start "" msedge --app=${url} || start "" ${url}`]]
+    ? ['cmd', ['/c', `start "" ${url}`]]
     : process.platform === 'darwin'
-      ? ['sh', ['-c', `open -na "Google Chrome" --args --app=${url} || open -na "Microsoft Edge" --args --app=${url} || open ${url}`]]
+      ? ['open', [url]]
       : ['xdg-open', [url]];
   spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true, windowsVerbatimArguments: true }).unref();
 }
