@@ -12,7 +12,7 @@
   ช่องไหนเว้นว่างจะใช้ค่า default จาก ⚙ Settings · ตัวเลขแดงบนแท็บ = จำนวนช่องที่ failed ในแท็บนั้น
 - หนึ่งแถว = หนึ่ง repo แยกหมวด UI / API / Gateway / Mockup ย่อขยายได้
 - คอลัมน์ **DEV** = pipeline ล่าสุดที่ deploy ขึ้น DEV (จาก branch / MR / main ไหนก็ได้) คอลัมน์ถัดไปเป็น env จาก tag เช่น `staging-1.4.2`, `prod-1.4.1`
-  — tag ที่มีชื่อย่อ repo นำหน้าก็ได้ เช่น `auth-imp-1.0.37` ไปอยู่คอลัมน์ `imp` (ถ้ามีทั้ง `sit` และ `fw-sit` อันที่ยาวกว่าชนะ)
+  — tag ที่มีชื่อย่อ repo นำหน้าก็ได้ เช่น `auth-preprod-1.0.37` ไปอยู่คอลัมน์ `preprod` (ถ้ามีทั้ง `sit` และ `qa-sit` อันที่ยาวกว่าชนะ)
 - แต่ละช่องบอกสถานะ + เวอร์ชัน + แถบ stage (build → package → deploy) คลิกเพื่อเปิดแผงรายละเอียด: job, branch, commit, deploy DEV ก่อนหน้า และลิงก์ไป log
 - ป้าย **MR n** ใต้ชื่อ repo = MR ที่เปิดอยู่ คลิกดูรายการ (branch, คนเปิด, conflict)
 - บอกว่า env ไหนเวอร์ชันตามหลัง env ก่อนหน้า, กรอง / ค้นหา / เรียงลำดับ, แจ้งเตือนบน desktop เมื่อ pipeline จบ
@@ -54,7 +54,7 @@
 - แผนภาพ mermaid ยังแสดงเป็นโค้ด · อ่านอย่างเดียว ไม่แก้อะไรใน vault — token แบบ `read_api` ก็พอ
 - **ลิงก์กับหน้าอื่น:**
   - ปุ่ม 📖 ข้าง ⚙ ของแท็บบน Pipelines / My work = เปิด vault ของแท็บนั้น (Ctrl+คลิก = เปิด repo vault ใน GitLab)
-    — แอปเดาจากชื่อให้ก่อน (แท็บ `nxt/tmn/tmnglobal` → `tmnglobal-vault`) เปลี่ยนได้ที่ ⚙ ของแท็บ → **Wiki vault** (Auto / เลือกเอง / None)
+    — แอปเดาจากชื่อให้ก่อน (แท็บ `my-group/orders` → `orders-vault`) เปลี่ยนได้ที่ ⚙ ของแท็บ → **Wiki vault** (Auto / เลือกเอง / None)
   - แผงข้าง issue มีส่วน **Vault notes** = ไฟล์ issue + blueprint ใน vault ที่อ้างถึง issue นี้ (หาจาก URL ของ issue ในหัวไฟล์ `tracker_url` ค้นทุก vault ที่ติ๊ก
     เริ่มจาก vault ของแท็บนั้น) · ป้าย "matched by file name" = เจอจากชื่อไฟล์ที่ขึ้นต้นด้วยเลข issue (ไม่มี URL ในไฟล์) · คลิก = เปิดในหน้า Wiki พร้อมปุ่ม **← Back to #เลข** กลับมาที่ issue
   - โน้ตที่มี `tracker_url` ของ issue จะมีปุ่ม **Open #เลข in My work** (ถ้า issue ไม่อยู่บน My work เช่นปิดไปแล้ว ปุ่มจะเป็น **Open #เลข in GitLab ↗** แทน)

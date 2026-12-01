@@ -35,7 +35,7 @@ function writeConfig(cfg) {
   fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true, mode: 0o700 });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // owner-only on macOS/Linux
 }
-// Groups/projects on the Pipelines page. Each is its own tab, because teams tag differently (std-sit / webull-uat in one,
+// Groups/projects on the Pipelines page. Each is its own tab, because teams tag differently (team-sit / partner-uat in one,
 // staging / prod in another): a tab may set its own env columns, DEV job and copy column, else it uses the defaults below.
 const sources = () => (readConfig().sources ?? []).map((s) => ({ name: '', ...s, key: `${s.kind}:${s.id}` }));
 // Groups/projects whose open issues are listed on My work (often not a repo on the board). Labels differ per project,
@@ -157,8 +157,8 @@ async function resolveSource(input, tok) {
 }
 
 // "main" -> main column; "<env>-<version>" (version starts with a digit) -> that env's column. Some teams put a short repo
-// name first ("auth-imp-1.0.37" = env imp), so the env may also follow other segments. The longest matching env wins,
-// so "fw-sit-0.1.15" lands in fw-sit when both sit and fw-sit are columns. Envs are validated as [a-z0-9_-], so no escaping.
+// name first ("auth-preprod-1.0.37" = env preprod), so the env may also follow other segments. The longest matching env wins,
+// so "qa-sit-0.1.15" lands in qa-sit when both sit and qa-sit are columns. Envs are validated as [a-z0-9_-], so no escaping.
 function column(ref, envList = envs()) {
   if (ref === 'main') return ['main', null];
   const lower = ref.toLowerCase();
@@ -180,7 +180,7 @@ async function fallback(get, projectId, col, envList) {
     let ref = col;
     if (col !== 'main') {
       const tags = await get(`/projects/${projectId}/repository/tags?order_by=version&sort=desc&search=${encodeURIComponent(`${col}-`)}&per_page=20`);
-      ref = tags.find((t) => column(t.name, envList)?.[0] === col)?.name; // "sit-" also finds fw-sit tags: keep this column's own
+      ref = tags.find((t) => column(t.name, envList)?.[0] === col)?.name; // "sit-" also finds qa-sit tags: keep this column's own
     }
     const pl = ref ? (await get(`/projects/${projectId}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`))[0] ?? null : null;
     fallbackCache.set(key, { at: Date.now(), pl });
@@ -539,7 +539,7 @@ function vaultSearch(get, v, q) {
 }
 
 // Which vault belongs to a Pipelines / My work tab: its own setting (a ticked id, or 0 = none), else a guess by name —
-// a tab nxt/tmn/tmnglobal goes with tmnglobal-vault. Only ticked vaults count.
+// a tab my-group/orders goes with orders-vault. Only ticked vaults count.
 const vaultKey = (n) => n.toLowerCase().replace(/_/g, '-').replace(/[- ]?vaul[a-z]?$/, '');
 function guessVault(path) {
   const vs = wikiCfg().vaults;
@@ -1045,7 +1045,7 @@ const routes = {
     if (!tok || !ids.length) return send(res, 400, { error: 'Wait for the board to load this tab first.' });
     const count = new Map();
     await Promise.all(ids.map((id) => gitlab(tok)(`/projects/${id}/repository/tags?order_by=updated&per_page=100`).then((tags) =>
-      // Both the whole prefix and its last segment: "auth-imp-1.0.37" offers auth-imp and imp, the env shared across repos.
+      // Both the whole prefix and its last segment: "auth-preprod-1.0.37" offers auth-preprod and preprod, the env shared across repos.
       new Set(tags.flatMap((t) => { const p = t.name.match(/^([a-z][\w-]*?)-v?\d[\w.]*$/i)?.[1]?.toLowerCase(); return p ? [p, p.split('-').pop()] : []; }))
         .forEach((p) => count.set(p, (count.get(p) ?? 0) + 1)), () => {})));
     send(res, 200, { prefixes: [...count].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 20).map(([prefix, repos]) => ({ prefix, repos })) });
