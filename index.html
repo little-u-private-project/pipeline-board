@@ -592,6 +592,8 @@
   .w-md img { max-width: 100%; border-radius: 6px; }
   .w-md hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
   .w-md .w-task { color: var(--muted); margin-right: 4px; }
+  a.w-iss::after { content: 'My work'; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--running-bg); color: var(--running);
+            font-size: 10px; font-weight: 600; vertical-align: 1px; text-decoration: none; display: inline-block; }
   .w-list { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 2px; max-width: 720px; }
   .w-list a { display: flex; gap: 8px; padding: 5px 10px; border-radius: 6px; text-decoration: none; }
   .w-list a:hover { background: var(--hover); }
@@ -1003,7 +1005,7 @@
       <li>ช่องค้นหา: พิมพ์ = กรองชื่อไฟล์ · <b>Enter</b> = ค้นข้อความในโน้ตทั้ง vault (GitLab ให้ผลสูงสุด 100 บรรทัด)</li>
       <li>แผนภาพ mermaid ยังแสดงเป็นโค้ด · อ่านอย่างเดียว ไม่แก้อะไรใน vault</li>
       <li>ปุ่ม 📖 ข้าง ⚙ ของแท็บบน Pipelines / My work = เปิด vault ของแท็บนั้น (แอปเดาจากชื่อ เปลี่ยนได้ที่ ⚙ ของแท็บ → Wiki vault)</li>
-      <li>แผงข้าง issue → <b>Vault notes</b> = ไฟล์ issue / blueprint ใน vault ที่อ้างถึง issue นี้ · คลิกเพื่ออ่าน แล้วกด <b>← Back</b> กลับมาที่ issue · โน้ตที่ผูกกับ issue บน My work มีปุ่ม <b>Open #เลข in My work</b></li>
+      <li>แผงข้าง issue → <b>Vault notes</b> = ไฟล์ issue / blueprint ใน vault ที่อ้างถึง issue นี้ · คลิกเพื่ออ่าน แล้วกด <b>← Back</b> กลับมาที่ issue · โน้ตที่ผูกกับ issue บน My work มีปุ่ม <b>Open #เลข in My work</b> (issue ที่ปิดแล้วเป็นปุ่มไป GitLab) · ลิงก์ issue ที่มีป้าย <b>My work</b> = คลิกเปิดแผงข้างในแอป</li>
     </ul>
     <h4>แก้ issue จากในแอป</h4>
     <ul>
@@ -2550,14 +2552,41 @@ const wiki = (() => {
       : safeHtml(mdToHtml(body, ctxFor(v, t, path, dirOf(path))), { resolve: wikiResolve, keep: ['class'] });
     return { meta, html };
   };
-  // The issue a note tracks (its tracker_url / Tracker header, in YAML, bold or table form), when that issue is on My work.
-  function issueOf(src) {
-    const norm = (u) => u.toLowerCase().replace(/\/-\/(?:work_items|issues)\//, '/-/i/');
-    for (const m of src.slice(0, 4000).matchAll(/tracker(?:_url)?\b[^\n]{0,30}?(https?:\/\/[^\s|)*>`]+)/gi)) { // also "**Tracker:** #1167 / https://…"
-      const i = data.issues?.find((x) => norm(x.web_url) === norm(m[1]));
-      if (i) return i;
+  // A GitLab issue link (/-/issues/N or /-/work_items/N) that is an issue on My work: those open its drawer in the app.
+  const normIssue = (u) => u.toLowerCase().replace(/[?#].*$/, '').replace(/\/-\/(?:work_items|issues)\//, '/-/i/');
+  const issueByUrl = (u) => (/\/-\/(?:work_items|issues)\/\d+/.test(u) ? data.issues?.find((x) => normIssue(x.web_url) === normIssue(u)) : null);
+  // The issue a note tracks (its tracker_url / Tracker header, in YAML, bold or table form): on My work when it is listed
+  // there, else just its GitLab address (closed issues, other projects).
+  function issueOf(src, v) {
+    const head = src.slice(0, 4000);
+    let first = null;
+    for (const m of head.matchAll(/tracker(?:_url)?\b[^\n]{0,30}?(https?:\/\/[^\s|)*>`]+)/gi)) { // also "**Tracker:** #1167 / https://…"
+      const i = issueByUrl(m[1]);
+      if (i) return { i, url: m[1] };
+      first ??= /\/-\/(?:work_items|issues)\/\d+/.test(m[1]) ? { i: null, url: m[1] } : null;
     }
-    return null;
+    if (first) return first;
+    // Many blueprints carry only the number ("**Tracker:** #1191", "issue_id: 1191"). A number names an issue only within
+    // one project: take the issue sources tied to this vault (⚙ of a My work tab), else every source, and accept the
+    // number only when it is unambiguous there.
+    const iid = +(head.match(/(?:tracker|issue_id)\b\W{0,6}#?(\d+)\b/i)?.[1] ?? 0);
+    if (!iid) return null;
+    const mapped = data.issueSources.filter((x) => x.wikiVault === v.id);
+    const srcs = mapped.length ? mapped : data.issueSources;
+    const keys = new Set(srcs.map((x) => x.key));
+    const hits = data.issues.filter((x) => x.iid === iid && keys.has(x.src));
+    if (hits.length === 1) return { i: hits[0], url: hits[0].web_url };
+    const projects = srcs.filter((x) => x.kind === 'project');
+    return !hits.length && projects.length === 1 ? { i: null, url: `${data.gitlab}/${projects[0].path}/-/work_items/${iid}` } : null; // closed: GitLab still knows it
+  }
+  // Mark every issue link in the note (header chips included) that opens in My work, so it reads differently from GitLab links.
+  function markIssues() {
+    $('wRead').querySelectorAll('a[href^="http"]').forEach((a) => {
+      const i = issueByUrl(a.href);
+      if (!i) return;
+      a.classList.add('w-iss');
+      a.title = `#${i.iid} ${i.title} — opens in My work (Ctrl+click: GitLab)`;
+    });
   }
   async function text(v, e) {
     if (!texts.has(e.sha)) texts.set(e.sha, (await getJson(`/api/wiki/file?v=${v.id}&p=${encodeURIComponent(e.p)}`)).text);
@@ -2589,10 +2618,12 @@ const wiki = (() => {
       const src = await text(v, e);
       const { meta, html } = noteHtml(v, t, p, src);
       if (my !== seq) return;
-      const iss = issueOf(src);
-      read(crumb(v, t, p) + chips(meta) +
-        (iss ? `<p class="w-head"><button type="button" class="btn sm" data-act="issue" data-key="${esc(iss.key)}">Open #${esc(iss.iid)} in My work</button></p>` : '') +
-        `<div class="w-md">${html}</div>`);
+      const iss = issueOf(src, v);
+      const issBtn = !iss ? '' : iss.i
+        ? `<button type="button" class="btn sm" data-act="issue" data-key="${esc(iss.i.key)}">Open #${esc(iss.i.iid)} in My work</button>`
+        : `<a class="btn sm" href="${esc(iss.url)}" target="_blank" rel="noopener" title="Not on My work (closed, or not one of your issue sources)">Open #${esc(iss.url.match(/(\d+)(?:[?#].*)?$/)?.[1] ?? '')} in GitLab ↗</a>`;
+      read(crumb(v, t, p) + chips(meta) + (issBtn ? `<p class="w-head">${issBtn}</p>` : '') + `<div class="w-md">${html}</div>`);
+      markIssues();
       const h1 = $('wRead').querySelector('.w-md h1');
       if (h1) document.title = `${h1.textContent} · Wiki · Pipeline Board`;
       anchors();
@@ -2675,6 +2706,11 @@ const wiki = (() => {
       if (u.search === location.search && u.hash) { history.pushState(null, '', u.pathname + u.search + u.hash); return jump(u.hash.slice(1)); }
       return go(u.pathname + u.search + u.hash);
     }
+    const ia = e.target.closest('a.w-iss');
+    if (ia && !e.button && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { // Ctrl+click keeps going to GitLab
+      const i = issueByUrl(ia.href);
+      if (i) { e.preventDefault(); return openInMyWork(i.key); }
+    }
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'settings') settings.open();
     else if (b?.dataset.act === 'pick') picker.open();
@@ -2683,12 +2719,14 @@ const wiki = (() => {
       const k = history.state?.fromIssue;
       addEventListener('popstate', () => drawer.openIssue(k), { once: true }); // after showPage has switched back
       history.back();
-    } else if (b?.dataset.act === 'issue') {
-      history.pushState(null, '', '/issues');
-      showPage();
-      drawer.openIssue(b.dataset.key);
-    }
+    } else if (b?.dataset.act === 'issue') openInMyWork(b.dataset.key);
   });
+  // Browser Back returns to the note.
+  function openInMyWork(key) {
+    history.pushState(null, '', '/issues');
+    showPage();
+    drawer.openIssue(key);
+  }
   $('wTree').addEventListener('change', (e) => {
     if (e.target.id !== 'wHid') return;
     store.set('wikiHidden', e.target.checked ? '1' : '0');

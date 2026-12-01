@@ -57,7 +57,8 @@
     — แอปเดาจากชื่อให้ก่อน (แท็บ `nxt/tmn/tmnglobal` → `tmnglobal-vault`) เปลี่ยนได้ที่ ⚙ ของแท็บ → **Wiki vault** (Auto / เลือกเอง / None)
   - แผงข้าง issue มีส่วน **Vault notes** = ไฟล์ issue + blueprint ใน vault ที่อ้างถึง issue นี้ (หาจาก URL ของ issue ในหัวไฟล์ `tracker_url` ค้นทุก vault ที่ติ๊ก
     เริ่มจาก vault ของแท็บนั้น) · ป้าย "matched by file name" = เจอจากชื่อไฟล์ที่ขึ้นต้นด้วยเลข issue (ไม่มี URL ในไฟล์) · คลิก = เปิดในหน้า Wiki พร้อมปุ่ม **← Back to #เลข** กลับมาที่ issue
-  - โน้ตที่มี `tracker_url` ของ issue ที่อยู่บน My work จะมีปุ่ม **Open #เลข in My work**
+  - โน้ตที่มี `tracker_url` ของ issue จะมีปุ่ม **Open #เลข in My work** (ถ้า issue ไม่อยู่บน My work เช่นปิดไปแล้ว ปุ่มจะเป็น **Open #เลข in GitLab ↗** แทน)
+  - ลิงก์ issue ในโน้ตที่มีป้าย **My work** ต่อท้าย = คลิกแล้วเปิดแผงข้างของ issue นั้นในแอป (Ctrl+คลิก = เปิดใน GitLab) · ปุ่ม Back ของ browser พากลับมาที่โน้ต
 
 ## กระดิ่ง (Inbox) มุมขวาบน
 
