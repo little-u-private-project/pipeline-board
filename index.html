@@ -303,11 +303,11 @@
   button.btn { font: inherit; cursor: pointer; }
 
   /* Settings dialog */
-  :is(#settings, #srcDlg, #pipeDlg, #help) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg) { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px;
               background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
-  :is(#settings, #srcDlg, #pipeDlg, #help)[open] { animation: pop .22s var(--ease-out); }
-  :is(#settings, #srcDlg, #pipeDlg, #help)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
-  :is(#settings, #srcDlg, #pipeDlg, #help) form { padding: 18px 20px 20px; }
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg)[open] { animation: pop .22s var(--ease-out); }
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg)::backdrop { background: rgba(15, 18, 25, .35); animation: fade .2s ease-out; }
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg) form { padding: 18px 20px 20px; }
   #help { width: min(620px, calc(100vw - 32px)); }
   #help h4 { margin: 16px 0 6px; font-size: 13px; }
   #help ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
@@ -315,8 +315,8 @@
   #help .behind { margin-top: 0; }
   .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .s-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
-  :is(#settings, #srcDlg, #pipeDlg, #help) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-  :is(#settings, #srcDlg, #pipeDlg, #help) .x:hover { background: var(--hover); color: var(--text); }
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg) .x { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  :is(#settings, #srcDlg, #pipeDlg, #help, #wikiDlg) .x:hover { background: var(--hover); color: var(--text); }
   .s-status { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; margin-bottom: 14px; }
   .s-status b { font-weight: 600; }
   .s-status.ok { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
@@ -338,7 +338,7 @@
   .s-actions { display: flex; gap: 8px; align-items: center; }
   .s-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
   .s-hint { font-weight: 400; color: var(--faint); }
-  :is(#settings, #srcDlg, #pipeDlg) { max-height: calc(100vh - 32px); }
+  :is(#settings, #srcDlg, #pipeDlg, #wikiDlg) { max-height: calc(100vh - 32px); }
   .s-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .s-section h4 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
   .s-section .s-help { margin: 2px 0 10px; }
@@ -366,8 +366,9 @@
   .chev { display: inline-block; width: 12px; margin-right: 4px; transition: transform .2s var(--ease-out); }
   tbody.collapsed .chev { transform: rotate(-90deg); }
 
-  /* Pages: one document, the path picks what shows (/ = Pipelines, /issues = My work) */
-  body:not([data-page="pipelines"]) .p-pipe, body:not([data-page="issues"]) .p-iss, body:not([data-page="runners"]) .p-run { display: none !important; }
+  /* Pages: one document, the path picks what shows (/ = Pipelines, /issues = My work, /runners, /wiki) */
+  body:not([data-page="pipelines"]) .p-pipe, body:not([data-page="issues"]) .p-iss, body:not([data-page="runners"]) .p-run,
+  body:not([data-page="wiki"]) .p-wiki { display: none !important; }
   .tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); }
   .tabs > * { display: inline-flex; border: 0; background: none; font: inherit; cursor: pointer; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; color: var(--muted);
             text-decoration: none; font-weight: 500; transition: background-color .15s, color .15s; }
@@ -380,6 +381,9 @@
   .src-bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
   .src-bar .tabs { flex: 0 1 auto; flex-wrap: wrap; }
   .src-bar .icon-btn { margin-left: auto; }
+  .src-bar .icon-btn ~ .icon-btn { margin-left: 0; } /* the 📖 vault link sits right after the ⚙ */
+  .icon-btn.book:hover svg { transform: none; }
+  .vn-vault { margin: 6px 0 2px; color: var(--muted); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
   .seg .n { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 2px; }
   .iss { position: relative; }
   .iss .tt { color: inherit; text-decoration: none; }
@@ -533,6 +537,80 @@
 
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
   @keyframes fade { from { opacity: 0; } }
+  /* Wiki: the team's product vaults — a file tree and a reader. Classes are w-prefixed: a note's markup must not pick up the board's styles */
+  .wiki-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .wiki-panel .src-bar { flex-wrap: wrap; }
+  .wiki-panel .src-bar .search { margin-left: auto; max-width: 340px; }
+  .wiki-panel .src-bar .icon-btn { margin-left: 0; }
+  .w-body { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 65vh; }
+  .w-tree { border-right: 1px solid var(--line); padding: 8px 6px 12px; overflow: auto; max-height: calc(100vh - 120px); position: sticky; top: 0;
+            font-size: 12.5px; background: var(--panel-2); }
+  .w-tree :is(a, summary) { display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; color: var(--text); text-decoration: none;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .w-tree summary { list-style: none; font-weight: 600; }
+  .w-tree summary::-webkit-details-marker { display: none; }
+  .w-tree summary .chev { flex: none; width: 12px; margin: 0; color: var(--faint); font-size: 10px; }
+  .w-tree details[open] > summary .chev { transform: rotate(90deg); }
+  .w-tree :is(a, summary):hover { background: var(--hover); }
+  .w-tree a[aria-current] { background: var(--running-bg); color: var(--running); font-weight: 600; }
+  .w-tree a.w-other { color: var(--faint); }
+  .w-tree .w-n { margin-left: auto; padding-left: 6px; color: var(--faint); font-size: 11px; font-weight: 400; }
+  .w-kids { padding-left: 12px; }
+  .w-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 8px 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+  .w-foot label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .w-read { padding: 16px 28px 32px; min-width: 0; }
+  .w-crumb { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .w-crumb a { color: var(--muted); text-decoration: none; }
+  .w-crumb a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .w-crumb b { color: var(--text); font-weight: 600; }
+  .w-crumb .w-gl { margin-left: auto; color: var(--running); }
+  .w-fm { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .w-fm span { font-size: 11.5px; padding: 1px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); max-width: 100%; overflow-wrap: anywhere; }
+  .w-fm b { color: var(--text); font-weight: 600; }
+  .w-fm a { color: var(--running); }
+  .w-md { font-size: 14px; line-height: 1.65; max-width: 920px; overflow-wrap: anywhere; }
+  .w-md > :first-child { margin-top: 0; }
+  .w-md :is(h1, h2, h3, h4, h5, h6) { display: block; text-transform: none; letter-spacing: normal; color: var(--text); font-weight: 650; line-height: 1.3;
+            margin: 1.4em 0 .5em; scroll-margin-top: 16px; }
+  .w-md h1 { font-size: 22px; } .w-md h2 { font-size: 18px; padding-bottom: 4px; border-bottom: 1px solid var(--line); } .w-md h3 { font-size: 15.5px; }
+  .w-md :is(h4, h5, h6) { font-size: 14px; }
+  .w-md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 12px; }
+  .w-md :is(ul, ol) { padding-left: 22px; }
+  .w-md li > :is(ul, ol) { margin: 2px 0 4px; }
+  .w-md a { color: var(--running); }
+  .w-md a.w-broken { color: var(--failed); text-decoration: underline dotted; cursor: help; }
+  .w-md a.w-out { color: var(--muted); text-decoration: underline dotted; cursor: help; }
+  .w-md code { font-size: 12.5px; }
+  .w-md pre { padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); overflow-x: auto; white-space: pre; }
+  .w-md pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.5; }
+  .w-md .w-cap { margin: -8px 0 12px; color: var(--faint); font-size: 11.5px; }
+  .w-md blockquote { padding: 2px 12px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+  .w-md .w-callout { color: var(--text); font-weight: 600; }
+  .w-md table { width: auto; border-collapse: collapse; display: block; overflow-x: auto; font-size: 13px; }
+  .w-md :is(th, td) { position: static; border: 1px solid var(--line); padding: 4px 9px; text-align: left; vertical-align: top; }
+  .w-md th { text-transform: none; letter-spacing: normal; font-size: 13px; color: var(--text); background: var(--panel-2); }
+  .w-md img { max-width: 100%; border-radius: 6px; }
+  .w-md hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+  .w-md .w-task { color: var(--muted); margin-right: 4px; }
+  .w-list { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 2px; max-width: 720px; }
+  .w-list a { display: flex; gap: 8px; padding: 5px 10px; border-radius: 6px; text-decoration: none; }
+  .w-list a:hover { background: var(--hover); }
+  .w-list .w-n { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .w-res { margin: 0 0 14px; max-width: 920px; }
+  .w-res > a { font-weight: 600; color: var(--running); text-decoration: none; }
+  .w-res > a:hover { text-decoration: underline; }
+  .w-res pre { margin: 4px 0 0; padding: 6px 10px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .w-res mark { background: var(--warn-bg); color: inherit; border-radius: 2px; }
+  .w-head { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+  .wv-list { display: grid; gap: 4px; max-height: 52vh; overflow: auto; margin: 10px 0; }
+  .wv-list label { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); cursor: pointer; }
+  .wv-list label:has(input:checked) { border-color: color-mix(in srgb, var(--running) 45%, var(--line)); }
+  .wv-list .w-ago { margin-left: auto; color: var(--faint); font-size: 11px; white-space: nowrap; }
+  @media (max-width: 820px) {
+    .w-body { grid-template-columns: minmax(0, 1fr); }
+    .w-tree { position: static; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .w-read { padding: 14px 16px 24px; }
+  }
   @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
   @keyframes breathe { 50% { opacity: .35; } }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
@@ -552,6 +630,7 @@
       <a href="/" data-page="pipelines">Pipelines</a>
       <a href="/issues" data-page="issues">My work <span id="tabIss"></span></a>
       <a href="/runners" data-page="runners">Runners <span id="tabRun"></span></a>
+      <a href="/wiki" data-page="wiki">Wiki</a>
     </nav>
     <span class="live" id="live"><i></i><span id="at">connecting…</span></span>
     <button class="icon-btn bell" id="openInbox" title="Inbox — your GitLab To-Dos" aria-label="Inbox" aria-haspopup="dialog" aria-expanded="false" aria-controls="inbox">
@@ -654,6 +733,7 @@
         <button class="icon-btn" id="srcGear" title="Settings for this project" aria-label="Settings for this project">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
+        <a class="icon-btn book" id="issWiki" href="/wiki" style="display:none" aria-label="Notes in the vault"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></a>
       </div>
       <div class="iss-bar">
         <div class="seg" role="radiogroup" aria-label="Which issues">
@@ -680,8 +760,28 @@
         <button class="icon-btn" id="pipeGear" title="Columns for this group" aria-label="Columns for this group">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
+        <a class="icon-btn book" id="pipeWiki" href="/wiki" style="display:none" aria-label="Notes in the vault"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></a>
       </div>
       <div class="board-wrap"><table id="board"></table></div>
+    </div>
+  </section>
+
+  <section class="p-wiki">
+    <div class="wiki-panel" id="wikiPanel">
+      <div class="src-bar">
+        <nav class="tabs" id="wikiTabs" aria-label="Vaults"></nav>
+        <label class="search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="wq" placeholder="Filter files · Enter = search in notes" aria-label="Filter files, Enter searches inside notes">
+        </label>
+        <button class="icon-btn" id="wikiGear" title="Choose vaults" aria-label="Choose vaults">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+      <div class="w-body">
+        <nav class="w-tree" id="wTree" aria-label="Notes"></nav>
+        <article class="w-read" id="wRead"></article>
+      </div>
     </div>
   </section>
 </div>
@@ -754,6 +854,17 @@
       <p class="s-help" style="margin-top:8px">Each one gets its own tab on My work; its status labels and your labels are set from the ⚙ on that tab.</p>
     </div>
 
+    <div class="s-section" id="wikiSettings">
+      <h4>Wiki <span class="s-hint">— the Wiki page</span></h4>
+      <p class="s-help">The GitLab group that holds your team's product vaults (one repo of markdown notes per product). Read-only: <code>read_api</code> is enough.</p>
+      <div class="s-row">
+        <input type="text" id="wGroup" spellcheck="false" placeholder="my-group/product-wikis  or  https://gitlab…/groups/…">
+        <button type="button" class="btn" id="wGroupSave">Save</button>
+      </div>
+      <div class="s-row" style="margin-top:8px"><button type="button" class="btn" id="wPick">Choose vaults…</button></div>
+      <div class="s-msg" id="wMsg" role="alert"></div>
+    </div>
+
     <div class="s-section">
       <h4>Hidden repos</h4>
       <p class="s-help">Repo names or paths to leave off the board. <code>*</code> is a wildcard, e.g. <code>*legacy*</code>.</p>
@@ -790,6 +901,8 @@
       <label class="s-label" for="pdDev" style="margin-top:10px">DEV deploy job</label>
       <div class="s-row"><input type="text" id="pdDev" spellcheck="false"></div>
       <p class="s-help">Any field left empty uses the default from ⚙ Settings (shown greyed).</p>
+      <div class="vault-pick"><label class="s-label" for="pdVault">Wiki vault <span class="s-hint">— the 📖 button next to ⚙</span></label>
+        <div class="s-row"><select id="pdVault" style="flex:1"></select></div></div>
       <div class="s-msg" id="pdMsg" role="alert"></div>
       <div class="s-actions"><span style="flex:1"></span>
         <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
@@ -818,10 +931,30 @@
       <div class="s-row"><input type="text" id="sdMine" spellcheck="false" placeholder="your initials in this project, e.g. uDEV-ABC"></div>
       <p class="s-help">An issue with one of these labels counts as yours even when you are not the assignee. Issues that @mention you
         (pending in your GitLab To-Do list) and ones you pin count too.</p>
+      <div class="vault-pick"><label class="s-label" for="sdVault">Wiki vault <span class="s-hint">— the 📖 button, and searched first for an issue's notes</span></label>
+        <div class="s-row"><select id="sdVault" style="flex:1"></select></div></div>
       <div class="s-msg" id="sdMsg" role="alert"></div>
       <div class="s-actions"><span style="flex:1"></span>
         <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
         <button type="button" class="btn primary" id="sdSave">Save</button></div>
+    </div>
+  </form>
+</dialog>
+<dialog id="wikiDlg" aria-labelledby="wvTitle">
+  <form method="dialog">
+    <div class="s-head">
+      <h3 id="wvTitle">Vaults</h3>
+      <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
+    </div>
+    <div class="s-section first">
+      <p class="s-help" style="margin-top:0">Tick the vaults to show on the Wiki page (up to 30). Each one becomes a tab there.</p>
+      <label class="search" style="max-width:none;display:block"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="wvQ" placeholder="Search vaults…" aria-label="Search vaults"></label>
+      <div class="wv-list" id="wvList"></div>
+      <div class="s-msg" id="wvMsg" role="alert"></div>
+      <div class="s-actions"><span class="s-help" id="wvCount" style="margin:0;flex:1"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button type="button" class="btn primary" id="wvSave">Save</button></div>
     </div>
   </form>
 </dialog>
@@ -861,6 +994,16 @@
       <li>ดึงจาก To-Do list ของ GitLab: มีคน assign ให้เรา, @mention, ขอให้ review, pipeline ของเรา fail, MR merge ไม่ได้ · และเพิ่ม <b>Status</b> เมื่อ issue ของเราถูกคนอื่นย้ายสถานะ</li>
       <li>เลขแดง = ของใหม่ตั้งแต่เปิดกระดิ่งครั้งก่อน · คลิกรายการ = เปิด issue ในแผงด้านขวา (Ctrl+คลิก = เปิดใน GitLab)</li>
       <li><b>✓ Done</b> = mark done ใน GitLab ด้วย (ต้องมีสิทธิ์ <code>api</code>) · ติ๊ก "Desktop alert" เพื่อให้เด้งแจ้งเตือนบน desktop เมื่อมีของใหม่</li>
+    </ul>
+    <h4>หน้า Wiki</h4>
+    <ul>
+      <li>อ่าน vault ของแต่ละ product (repo ของโน้ต markdown หนึ่ง repo ต่อหนึ่ง product) · ตั้ง group ที่เก็บ vault ใน ⚙ Settings → Wiki แล้วกด <b>Choose vaults…</b> ติ๊กตัวที่อยากเห็น (สูงสุด 30) แต่ละตัวเป็นหนึ่งแท็บ</li>
+      <li>ซ้าย = ไฟล์ของ vault เรียงตามชั้น (<code>index.md</code>, <code>01_raw</code>, <code>02_analysis</code>, <code>03_wiki</code>, …) · ไฟล์ระบบ (<code>.obsidian</code> ฯลฯ), <code>templates/</code> และโฟลเดอร์รูป <code>*-attachments/</code> ซ่อนไว้ ติ๊ก <b>Show hidden</b> ด้านล่างเพื่อดู</li>
+      <li>คลิกลิงก์ในโน้ต (รวม <code>[[ชื่อโน้ต]]</code> แบบ Obsidian) = เปิดในแอป · <b>Ctrl+คลิก</b> = เปิดใน GitLab · ลิงก์สีแดงขีดจุด = หาไฟล์ไม่เจอ · ปุ่ม Back ของ browser ใช้ย้อนได้</li>
+      <li>ช่องค้นหา: พิมพ์ = กรองชื่อไฟล์ · <b>Enter</b> = ค้นข้อความในโน้ตทั้ง vault (GitLab ให้ผลสูงสุด 100 บรรทัด)</li>
+      <li>แผนภาพ mermaid ยังแสดงเป็นโค้ด · อ่านอย่างเดียว ไม่แก้อะไรใน vault</li>
+      <li>ปุ่ม 📖 ข้าง ⚙ ของแท็บบน Pipelines / My work = เปิด vault ของแท็บนั้น (แอปเดาจากชื่อ เปลี่ยนได้ที่ ⚙ ของแท็บ → Wiki vault)</li>
+      <li>แผงข้าง issue → <b>Vault notes</b> = ไฟล์ issue / blueprint ใน vault ที่อ้างถึง issue นี้ · คลิกเพื่ออ่าน แล้วกด <b>← Back</b> กลับมาที่ issue · โน้ตที่ผูกกับ issue บน My work มีปุ่ม <b>Open #เลข in My work</b></li>
     </ul>
     <h4>แก้ issue จากในแอป</h4>
     <ul>
@@ -917,12 +1060,14 @@ const treeUrl = (row, branch) => `${row.url}/-/tree/${branch.split('/').map(enco
 const info = (x) => `<div class="info"><a href="${esc(x.web_url)}" target="_blank" title="${esc(x.ref)} @ ${esc(x.sha)}">${esc(x.version || x.sha)}</a>` +
   ` · ${ago(x.updated_at)}${x.user ? ' · ' + esc(x.user) : ''}</div>`;
 
-// Pipelines (/) and My work (/issues) are one page sharing one data feed; switching only flips what shows, without a reload.
-const pageOf = () => ({ '/issues': 'issues', '/runners': 'runners' })[location.pathname] ?? 'pipelines';
+// Pipelines (/), My work (/issues), Runners and Wiki are one page sharing one data feed; switching only flips what shows, without a reload.
+const pageOf = () => ({ '/issues': 'issues', '/runners': 'runners', '/wiki': 'wiki' })[location.pathname] ?? 'pipelines';
+const onPage = []; // modules that react to a page switch (the wiki reads its URL, the drawer closes on the wiki)
 function showPage() {
   document.body.dataset.page = pageOf();
-  document.querySelectorAll('.tabs a').forEach((a) => (a.dataset.page === pageOf() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = `${({ issues: 'My work · ', runners: 'Runners · ' })[pageOf()] ?? ''}Pipeline Board`;
+  document.querySelectorAll('header .tabs a').forEach((a) => (a.dataset.page === pageOf() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.title = `${({ issues: 'My work · ', runners: 'Runners · ', wiki: 'Wiki · ' })[pageOf()] ?? ''}Pipeline Board`;
+  onPage.forEach((f) => f(pageOf()));
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
   const a = e.target.closest('a');
@@ -979,6 +1124,37 @@ $('pipeTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (b) { store.set('pipeTab', b.dataset.tab); card.close(); render(); }
 });
+/* ---------- A tab's vault on the Wiki page: its ⚙ select ('' = auto, the guess by name; 0 = none) and its 📖 button ---------- */
+const wikiLabel = (v) => v.name.replace(/[-_ ]?vaul[a-z]?$/i, '') || v.name;
+function fillVaultSelect(id, src) {
+  const vs = data.wiki?.vaults ?? [];
+  $(id).closest('.vault-pick').hidden = !vs.length; // nothing ticked: nothing to pick
+  const guess = vs.find((v) => v.id === src.wikiGuess);
+  $(id).innerHTML = `<option value="">Auto: ${esc(guess ? wikiLabel(guess) : 'none')}</option>` +
+    vs.map((v) => `<option value="${v.id}">${esc(wikiLabel(v))}</option>`).join('') + '<option value="0">None</option>';
+  $(id).value = src.vault == null || !vs.some((v) => v.id === src.vault) && src.vault !== 0 ? '' : String(src.vault);
+}
+const vaultValue = (id) => ($(id).value === '' ? '' : +$(id).value);
+// Saving a tab's ⚙ starts a new sweep; the 📖 button follows the choice at once instead of waiting for it.
+const applyVault = (src, value) => Object.assign(src, { vault: value === '' ? null : value, wikiVault: value === '' ? src.wikiGuess : value || null });
+function wikiButton(id, src) {
+  const v = src && (data.wiki?.vaults ?? []).find((x) => x.id === src.wikiVault);
+  $(id).style.display = v ? '' : 'none'; // .icon-btn sets display, which would beat [hidden]
+  if (!v) return;
+  $(id).href = `/wiki?v=${encodeURIComponent(v.name)}`;
+  $(id).title = `Notes in ${wikiLabel(v)} — Ctrl+click opens the vault in GitLab`;
+  $(id).dataset.gl = `${data.gitlab}/${v.path}`;
+}
+for (const id of ['pipeWiki', 'issWiki']) {
+  $(id).addEventListener('click', (e) => {
+    if (e.button || e.shiftKey) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) return void window.open(e.currentTarget.dataset.gl, '_blank', 'noopener');
+    history.pushState(null, '', e.currentTarget.getAttribute('href'));
+    showPage();
+  });
+}
+
 const pipeDlg = (() => {
   const dlg = $('pipeDlg');
   let tab = null;
@@ -998,6 +1174,7 @@ const pipeDlg = (() => {
     $('pdDev').value = tab.own.devJob;
     $('pdDev').placeholder = def.devJob || 'deploy_dev';
     $('pdMsg').textContent = '';
+    fillVaultSelect('pdVault', tab);
     $('pdPrefixes').innerHTML = '<span class="s-hint">Looking at tags…</span>';
     dlg.showModal();
     const r = await fetch(`/api/tag-prefixes?src=${encodeURIComponent(tab.key)}`).then((x) => x.json()).catch(() => ({ error: 'Could not reach the board server.' }));
@@ -1011,8 +1188,10 @@ const pipeDlg = (() => {
   });
   $('pdSave').addEventListener('click', async () => {
     const r = await jsonApi('PUT', '/api/pipe-source', { kind: tab.kind, id: tab.id, name: $('pdName').value, envs: csv('pdEnvs'),
-      copyEnv: $('pdCopyEnv').value, copyFormat: $('pdCopyFmt').value, devJob: $('pdDev').value });
+      copyEnv: $('pdCopyEnv').value, copyFormat: $('pdCopyFmt').value, devJob: $('pdDev').value, vault: vaultValue('pdVault') });
     if (!r.ok) { $('pdMsg').className = 's-msg bad'; $('pdMsg').textContent = r.error; return; }
+    applyVault(tab, vaultValue('pdVault'));
+    wikiButton('pipeWiki', tab);
     dlg.close();
     toast(`Saved ${$('pdName').value.trim() || tab.path.split('/').pop()} — reloading its pipelines`, 'good', 3000);
     tick();
@@ -1077,6 +1256,7 @@ function render() {
   renderRunners(d);
 
   const tab = activeTab();
+  wikiButton('pipeWiki', tab);
   const cols = tab.columns;
   // A tab's badge counts its failed cells, so a red build in another group is not missed.
   const failedIn = (t) => d.rows.filter((r) => r.src === t.key).reduce((n, r) => n + t.columns.filter((c) => r.cells[c]?.status === 'failed').length, 0);
@@ -1312,22 +1492,22 @@ function suggestion(i, src) {
 // A comment's HTML comes from GitLab already sanitised; it is cleaned again here because this page can change GitLab
 // in your name. Only plain content survives: no scripts, frames, forms, styles or event handlers; links open GitLab
 // in a new tab; GitLab's lazy images get their real address. Relative URLs point at GitLab, not this local server.
+// Vault notes come through here too, with their own resolver (links stay inside the Wiki page) and their own class names.
 const DROP = 'script,style,iframe,frame,object,embed,form,input,button,textarea,select,link,meta,base,svg,math,template';
-function safeHtml(html) {
+const toGitlab = (u) => { try { const h = new URL(u, data.gitlab).href; return /^https?:/.test(h) ? h : null; } catch { return null; } };
+function safeHtml(html, { resolve = toGitlab, keep = [] } = {}) {
   const doc = new DOMParser().parseFromString(`<body>${html ?? ''}</body>`, 'text/html');
   doc.querySelectorAll(DROP).forEach((el) => el.remove());
-  const abs = (u) => { try { return new URL(u, data.gitlab).href; } catch { return null; } };
+  const allowed = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'lang', ...keep];
   for (const el of doc.body.querySelectorAll('*')) {
     if (el.dataset.src) el.setAttribute('src', el.dataset.src);
-    for (const { name } of [...el.attributes]) {
-      if (!['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'lang'].includes(name)) el.removeAttribute(name);
-    }
+    for (const { name } of [...el.attributes]) if (!allowed.includes(name)) el.removeAttribute(name);
     for (const name of ['href', 'src']) {
       if (!el.hasAttribute(name)) continue;
-      const u = abs(el.getAttribute(name));
-      u && /^https?:/.test(u) ? el.setAttribute(name, u) : el.removeAttribute(name);
+      const u = resolve(el.getAttribute(name), name);
+      u ? el.setAttribute(name, u) : el.removeAttribute(name);
     }
-    if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+    if (el.tagName === 'A' && !el.getAttribute('href')?.startsWith('/')) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
   }
   return doc.body.innerHTML;
 }
@@ -1372,6 +1552,7 @@ function renderIssues(all) {
   });
   setHtml('tabIss', badge(pending.reduce((n, p) => n + p.n, 0), pending.some((p) => p.late), 'issues'));
   const src = activeSrc();
+  wikiButton('issWiki', src);
   setHtml('srcTabs', pending.map(({ s, n, late }) => `<button type="button" data-src="${esc(s.key)}" title="${esc(s.path)}"` +
     `${s === src ? ' aria-current="true"' : ''}>${esc(srcName(s))}${badge(n, late, 'issues')}</button>`).join(''));
 
@@ -1476,6 +1657,7 @@ const srcDlg = (() => {
     $('sdDone').value = src.doneFrom;
     $('sdMine').value = src.myLabels.join(', ');
     $('sdMsg').textContent = '';
+    fillVaultSelect('sdVault', src);
     fillDone();
     $('sdBoard').innerHTML = '<option value="">Loading boards…</option>';
     dlg.showModal();
@@ -1492,9 +1674,11 @@ const srcDlg = (() => {
   $('sdStatuses').addEventListener('input', fillDone);
   $('sdSave').addEventListener('click', async () => {
     const r = await fetch('/api/issue-source', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: src.kind, id: src.id, name: $('sdName').value, statuses: csv('sdStatuses'), doneFrom: $('sdDone').value, myLabels: csv('sdMine') }) })
+      body: JSON.stringify({ kind: src.kind, id: src.id, name: $('sdName').value, statuses: csv('sdStatuses'), doneFrom: $('sdDone').value, myLabels: csv('sdMine'), vault: vaultValue('sdVault') }) })
       .then(async (x) => ({ ok: x.ok, ...(await x.json()) })).catch(() => ({ ok: false, error: 'Could not reach the board server.' }));
     if (!r.ok) { $('sdMsg').className = 's-msg bad'; $('sdMsg').textContent = r.error; return; }
+    applyVault(src, vaultValue('sdVault'));
+    wikiButton('issWiki', src);
     dlg.close();
     toast(`Saved ${$('sdName').value.trim() || srcName(src)}`, 'good', 2500);
     tick();
@@ -1615,6 +1799,47 @@ const drawer = (() => {
   let key = null;
   let mrRepo = null; // set instead of key when the drawer lists a repo's open MRs
   let issueKey = null, detail = null; // set instead of key when the drawer shows an issue; detail = its comments + MRs
+  // Vault notes of the open issue: { key, total, done, found: vault id -> notes }. Searched only after the drawer stays on
+  // one issue for 500 ms (flicking through issues fires nothing), the tab's own vault first, 4 vaults at a time.
+  let vn = null, vnTimer = null;
+  const vaultNotesHtml = () => {
+    const vs = data.wiki?.vaults ?? [], i = data.issues.find((x) => x.key === issueKey);
+    if (!data.wiki?.group || !vs.length || !i) return '';
+    const mine = vn?.key === issueKey ? vn : null;
+    const n = mine ? [...mine.found.values()].reduce((a, ns) => a + ns.length, 0) : null;
+    const name = (p) => p.split('/').pop().replace(/\.md$/i, '');
+    const lists = mine ? [...mine.found].map(([id, notes]) => {
+      const v = vs.find((x) => x.id === id);
+      return v ? `<div class="vn-vault">${esc(wikiLabel(v))}</div>` + notes.map((x) =>
+        `<a class="mr vn" href="${esc(`/wiki?v=${encodeURIComponent(v.name)}&p=${encodeURIComponent(x.path)}`)}" data-gl="${esc(`${data.gitlab}/${v.path}/-/blob/HEAD/${x.path.split('/').map(encodeURIComponent).join('/')}`)}">` +
+        `<b>${esc(name(x.path))}</b><span class="info">${esc(x.path.split('/').slice(0, -1).join('/') || '/')}${x.by === 'name' ? ' · matched by file name' : ''}</span></a>`).join('') : '';
+    }).join('') : '';
+    const status = !mine ? 'Looking in your vaults…'
+      : mine.done < mine.total ? `Looking in ${mine.done} of ${mine.total} vaults…`
+        : n ? `Searched ${mine.total} ticked vault${mine.total === 1 ? '' : 's'}` : `No vault note links to #${esc(i.iid)} (searched ${mine.total} vault${mine.total === 1 ? '' : 's'})`;
+    return `<h2>Vault notes <span class="count">${n ?? '…'}</span></h2><div class="mrs-list">${lists}</div><div class="info">${status}</div>`;
+  };
+  const drawVaultNotes = () => { const el = $('iVault'); if (el) el.innerHTML = vaultNotesHtml(); };
+  async function loadVaultNotes(k) {
+    const i = data.issues.find((x) => x.key === k), vs = data.wiki?.vaults ?? [];
+    if (!i || !data.wiki?.group || !vs.length) return;
+    const mapped = data.issueSources.find((x) => x.key === i.src)?.wikiVault;
+    const ids = [...new Set([mapped, ...vs.map((v) => v.id)])].filter((id) => vs.some((v) => v.id === id));
+    const state = vn = { key: k, total: ids.length, done: 0, found: new Map() };
+    drawVaultNotes();
+    let next = 0;
+    const worker = async () => {
+      while (next < ids.length && vn === state) {
+        const id = ids[next++];
+        const r = await getJson(`/api/wiki/for-issue?v=${id}&ref=${encodeURIComponent(i.ref)}${id === mapped ? '&names=1' : ''}`).catch(() => ({ notes: [] }));
+        if (vn !== state) return; // the drawer moved on
+        state.done++;
+        if (r.notes.length) state.found.set(id, r.notes);
+        drawVaultNotes();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+  }
   // Rebuilt after every change, keeping a half-written comment. The status/label/comment controls appear with the api scope.
   const showIssue = () => {
     const i = data?.issues?.find((x) => x.key === issueKey);
@@ -1642,6 +1867,7 @@ const drawer = (() => {
         `<b>${esc(m.path.split('/').pop())}!${esc(m.iid)} ${esc(m.title)}</b>` +
         `<span class="info">${esc(m.state)} · ${esc(m.source_branch)} → ${esc(m.target_branch)} ${devBadge([m])}</span></a>`).join('') ||
         '<div class="info">No linked merge requests.</div>'}</div>`) +
+      `<div id="iVault">${vaultNotesHtml()}</div>` +
       `<h2>Comments <span class="count">${detail?.notes.length ?? '…'}</span></h2>` +
       (!detail ? '<div class="info">Loading…</div>' : `<div class="notes">${detail.notes.map((n) =>
         `<div class="cmt"><div class="info">${esc(n.author)} · ${ago(n.created_at)}</div><div class="md">${safeHtml(n.html)}</div></div>`).join('') ||
@@ -1661,6 +1887,13 @@ const drawer = (() => {
     if (e.target.id === 'iStatus' && e.target.value) moveTo(current(), e.target.value);
   });
   $('dBody').addEventListener('click', async (e) => {
+    const note = e.target.closest('a.vn');
+    if (note && !e.button && !e.shiftKey) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return void window.open(note.dataset.gl, '_blank', 'noopener');
+      history.pushState({ fromIssue: issueKey }, '', note.getAttribute('href'));
+      return showPage(); // the drawer closes on the Wiki page
+    }
     const rm = e.target.closest('[data-rm]');
     if (rm) return setLabels(current(), [], [rm.dataset.rm]);
     const s = e.target.closest('.suggest');
@@ -1740,10 +1973,13 @@ const drawer = (() => {
     $('dClose').focus({ preventScroll: true });
   };
   const close = () => {
+    clearTimeout(vnTimer);
+    vn = null;
     key = mrRepo = issueKey = null;
     document.body.classList.remove('drawer-open');
     $('drawer').setAttribute('aria-hidden', 'true');
   };
+  onPage.push((p) => p === 'wiki' && close());
   $('board').addEventListener('click', (e) => {
     const mrBtn = e.target.closest('button.mrs');
     if (mrBtn) return open(null, mrBtn.dataset.repo);
@@ -1760,7 +1996,13 @@ const drawer = (() => {
   return {
     // A live refresh would rebuild the issue drawer under the cursor (e.g. an open status menu), so issues refresh on change only.
     refresh: (fromTick) => (key || mrRepo || (issueKey && !fromTick)) && show(),
-    openIssue: (k) => { open(null, null, k); loadIssue(); },
+    openIssue: (k) => {
+      open(null, null, k);
+      loadIssue();
+      clearTimeout(vnTimer);
+      vn = null;
+      vnTimer = setTimeout(() => issueKey === k && loadVaultNotes(k), 500);
+    },
   };
 })();
 
@@ -1985,6 +2227,553 @@ function toast(text, kind = '', ms = 5000) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, ms);
 }
 
+/* ---------- Markdown for vault notes: a GFM subset, rendered here (no GitLab call per note) ---------- */
+// ponytail: GitLab fidelity is the ceiling — mermaid shows as code, no #123/@user references, no math, no highlighting.
+// Every text run is escaped, every URL comes from ctx (the wiki's resolvers), raw HTML in a note stays visible text, and
+// the result still goes through safeHtml: a note can't bring markup of its own into a page that can write to GitLab.
+const slugOf = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-');
+function frontMatter(src) {
+  const m = src.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  if (!m) return { meta: null, body: src };
+  const meta = {};
+  let last = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([\w-]+):\s*(.*)$/), item = line.match(/^\s+-\s+(.*)$/);
+    if (kv) { last = kv[1]; meta[last] = kv[2].replace(/^\[(.*)\]$/, '$1').replace(/^["']|["']$/g, ''); }
+    else if (item && last) meta[last] = [meta[last], item[1].replace(/^["']|["']$/g, '')].filter(Boolean).join(', ');
+  }
+  return { meta, body: src.slice(m[0].length) };
+}
+function mdInline(s, ctx) {
+  const kept = [];
+  const put = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  s = s.replace(/\u0000/g, '')
+    .replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, t, c) => put(`<code>${esc(c.trim())}</code>`)) // code first: nothing inside is markup
+    .replace(/(?: {2,}|\\)\n/g, () => put('<br>'))
+    .replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, (_, c) => put(esc(c)))
+    .replace(/(!?)\[\[([^\]\n]+?)\]\]/g, (_, bang, inner) => put(ctx.wiki(inner, !!bang)))
+    .replace(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, alt, src) => {
+      const u = ctx.img(src);
+      return put(u ? `<img src="${esc(u)}" alt="${esc(alt)}">` : esc(`[image: ${alt || src}]`));
+    })
+    // A link's text stays in the stream, so it is escaped and emphasised like the rest; only its tags are kept aside.
+    .replace(/\[([^\]\n]+)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, text, href) => { const a = ctx.link(href); return a ? put(a) + text + put('</a>') : text; })
+    .replace(/<(https?:\/\/[^\s>\u0000]+)>/g, (_, u) => put(`${ctx.link(u)}${esc(u)}</a>`))
+    .replace(/(^|[\s(])(https?:\/\/[^\s<>()\u0000]*[^\s<>().,;:!?'"*_\u0000])/g, (_, pre, u) => pre + put(`${ctx.link(u)}${esc(u)}</a>`)); // \u0000 = a kept token
+  s = esc(s)
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\w])__(?=\S)([\s\S]*?\S)__(?!\w)/g, '$1<strong>$2</strong>')
+    .replace(/(^|[^\w*])\*(?=[^\s*])([\s\S]*?[^\s*])\*(?![\w*])/g, '$1<em>$2</em>')
+    .replace(/(^|[^\w])_(?=[^\s_])([\s\S]*?[^\s_])_(?!\w)/g, '$1<em>$2</em>')
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, k) => kept[k]);
+}
+const MD_HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const MD_LIST = /^( *)([-*+]|\d{1,9}[.)])[ \t]+/;
+const MD_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([\w+-]*)/;
+const MD_TSEP = /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/;
+// Table cells split on | but not inside `code` or [[link|alias]].
+function mdCells(row) {
+  const cells = [];
+  let cell = '', code = false, wl = 0;
+  const r = row.trim().replace(/^\|/, '');
+  for (let k = 0; k < r.length; k++) {
+    const c = r[k];
+    if (c === '\\' && r[k + 1] === '|') { cell += '|'; k++; continue; }
+    if (c === '`') code = !code;
+    else if (!code && r.startsWith('[[', k)) wl++;
+    else if (!code && wl && r.startsWith(']]', k)) wl--;
+    if (c === '|' && !code && !wl) { cells.push(cell.trim()); cell = ''; continue; }
+    cell += c;
+  }
+  if (cell.trim()) cells.push(cell.trim());
+  return cells;
+}
+function mdBlocks(lines, ctx) {
+  let out = '', i = 0;
+  const blank = (l) => l === undefined || !l.trim();
+  const indent = (l) => l.match(/^ */)[0].length;
+  const isTable = (k) => /\|/.test(lines[k]) && MD_TSEP.test(lines[k + 1] ?? '') && /\|/.test(lines[k + 1]);
+  const starts = (k) => MD_FENCE.test(lines[k]) || /^ {0,3}#{1,6}[ \t]/.test(lines[k]) || /^ {0,3}>/.test(lines[k]) || MD_HR.test(lines[k]) || MD_LIST.test(lines[k]) || isTable(k);
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (blank(l)) { i++; continue; }
+    if ((m = l.match(MD_FENCE))) {
+      const close = new RegExp(`^ {0,3}\\${m[1][0]}{${m[1].length},}[ \\t]*$`), body = [];
+      for (i++; i < lines.length && !close.test(lines[i]); i++) body.push(lines[i]);
+      i++;
+      out += `<pre><code>${esc(body.join('\n'))}</code></pre>` + (m[2].toLowerCase() === 'mermaid' ? '<p class="w-cap">mermaid diagram (not rendered)</p>' : '');
+      continue;
+    }
+    if ((m = l.match(/^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/))) { out += `<h${m[1].length}>${mdInline(m[2], ctx)}</h${m[1].length}>`; i++; continue; }
+    if (MD_HR.test(l)) { out += '<hr>'; i++; continue; }
+    if (isTable(i)) {
+      const head = mdCells(l);
+      i += 2;
+      let rows = '';
+      for (; i < lines.length && !blank(lines[i]) && /\|/.test(lines[i]); i++) {
+        const c = mdCells(lines[i]);
+        rows += `<tr>${head.map((_, k) => `<td>${mdInline(c[k] ?? '', ctx)}</td>`).join('')}</tr>`;
+      }
+      out += `<table><thead><tr>${head.map((h) => `<th>${mdInline(h, ctx)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+      continue;
+    }
+    if (/^ {0,3}>/.test(l)) {
+      const body = [];
+      while (i < lines.length && (/^ {0,3}>/.test(lines[i]) || (!blank(lines[i]) && !starts(i) && body.length && !blank(body.at(-1))))) {
+        body.push(lines[i].replace(/^ {0,3}> ?/, ''));
+        i++;
+      }
+      // Obsidian callouts ("> [!note] Title") read as a quote with a bold title.
+      const co = body[0]?.match(/^\[!(\w+)\][+-]?[ \t]*(.*)$/);
+      if (co) body[0] = '';
+      out += `<blockquote>${co ? `<p class="w-callout">${mdInline(co[2] || co[1][0].toUpperCase() + co[1].slice(1), ctx)}</p>` : ''}${mdBlocks(body, ctx)}</blockquote>`;
+      continue;
+    }
+    if ((m = l.match(MD_LIST))) {
+      const base = m[1].length, ordered = /\d/.test(m[2]), items = [];
+      while (i < lines.length) {
+        const cur = lines[i], mm = cur.match(MD_LIST);
+        if (mm && mm[1].length === base && /\d/.test(mm[2]) === ordered) { items.push({ lines: [cur.slice(mm[0].length)], at: mm[0].length, loose: false }); i++; continue; }
+        if (blank(cur)) {
+          let j = i + 1;
+          while (j < lines.length && blank(lines[j])) j++;
+          if (j < lines.length && indent(lines[j]) > base) { items.at(-1).lines.push(''); items.at(-1).loose = true; i++; continue; }
+          const nx = lines[j]?.match(MD_LIST);
+          if (nx && nx[1].length === base && /\d/.test(nx[2]) === ordered) { items.at(-1).loose = true; i = j; continue; }
+          break;
+        }
+        if (indent(cur) > base) { items.at(-1).lines.push(cur.slice(Math.min(indent(cur), items.at(-1).at))); i++; continue; }
+        if (!mm && !starts(i)) { items.at(-1).lines.push(cur.trim()); i++; continue; } // lazy continuation
+        break;
+      }
+      const li = items.map((it) => {
+        const task = it.lines[0].match(/^\[([ xX])\][ \t]+/);
+        if (task) it.lines[0] = it.lines[0].slice(task[0].length);
+        let html = mdBlocks(it.lines, ctx);
+        if (!it.loose) html = html.replace(/^<p>([\s\S]*?)<\/p>/, '$1');
+        return `<li>${task ? `<span class="w-task">${task[1] === ' ' ? '☐' : '☑'}</span>` : ''}${html}</li>`;
+      }).join('');
+      out += ordered ? `<ol>${li}</ol>` : `<ul>${li}</ul>`;
+      continue;
+    }
+    const para = [l];
+    for (i++; i < lines.length && !blank(lines[i]) && !starts(i); i++) para.push(lines[i]);
+    out += `<p>${mdInline(para.join('\n').trim(), ctx)}</p>`;
+  }
+  return out;
+}
+const mdToHtml = (src, ctx) => mdBlocks(src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'), ctx);
+
+/* ---------- Wiki page: the vaults ticked in Settings → Wiki, one tab each; a file tree and a reader ---------- */
+const wikiResolve = (u, name) => (name === 'href' && u.startsWith('/wiki?')) || (name === 'src' && u.startsWith('/api/wiki/raw?')) || /^https?:\/\//i.test(u) ? u : null;
+const getJson = (url) => fetch(url).then(async (r) => {
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `The board server answered ${r.status}.`), { status: r.status });
+  return j;
+});
+const wiki = (() => {
+  const TREE_MS = 10 * 60 * 1000;
+  const NOTE = /\.(md|markdown|txt)$/i, RASTER = /\.(png|jpe?g|gif|webp)$/i;
+  const trees = new Map(), texts = new Map(); // vault id -> tree; blob sha -> text
+  let group = null, vaults = [], curV = null, cur = null, shown = false, seq = 0;
+  // Hidden by default (user decision): dot files/folders, templates/ and *-attachments/ (their images show inside notes).
+  const hiddenPath = (p) => p.split('/').some((s) => s.startsWith('.') || s === 'templates' || s.endsWith('-attachments'));
+  const showHidden = () => store.get('wikiHidden') === '1';
+  const vName = wikiLabel;
+  const byName = (n) => vaults.find((v) => v.name === n);
+  const dirOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+  // p === null: the vault's landing note; '' = its root folder.
+  const href = (v, p = null, hash = '') => `/wiki?v=${encodeURIComponent(v.name)}${p === null ? '' : `&p=${encodeURIComponent(p)}`}${hash ? `#${hash}` : ''}`;
+  const glUrl = (t, p) => (p ? `${t.web_url}/-/${t.byPath.get(p)?.t === 'tree' ? 'tree' : 'blob'}/${encodeURIComponent(t.branch)}/${p.split('/').map(encodeURIComponent).join('/')}` : t.web_url);
+  const openSet = (v) => new Set((() => { try { return JSON.parse(store.get(`wikiOpen:${v.id}`) || '[]'); } catch { return []; } })());
+  const read = (html) => { $('wRead').innerHTML = html; };
+  const box = (text, act, label) => `<div class="empty-note">${esc(text)}${act ? ` <button type="button" class="btn sm" data-act="${act}">${esc(label)}</button>` : ''}</div>`;
+
+  async function tree(v) {
+    const hit = trees.get(v.id);
+    if (hit && Date.now() - hit.at < TREE_MS) return hit;
+    const r = await getJson(`/api/wiki/tree?v=${v.id}`);
+    const byPath = new Map(r.entries.map((e) => [e.p, e]));
+    const names = new Map(); // basename (notes without .md) -> paths, for [[wikilinks]]
+    for (const e of r.entries) {
+      if (e.t !== 'blob') continue;
+      const b = e.p.split('/').pop().replace(/\.md$/i, '');
+      names.set(b, [...(names.get(b) ?? []), e.p]);
+    }
+    const t = { at: Date.now(), ...r, byPath, names };
+    trees.set(v.id, t);
+    return t;
+  }
+  // POSIX join inside the vault; null when it climbs out of it.
+  function norm(base, rel) {
+    const parts = rel.startsWith('/') || !base ? [] : base.split('/');
+    for (const s of rel.split('/')) {
+      if (!s || s === '.') continue;
+      if (s !== '..') parts.push(s);
+      else if (!parts.length) return null;
+      else parts.pop();
+    }
+    return parts.join('/');
+  }
+  // [[target]] the Obsidian way: by file name (exact case first), same folder first, then the shortest path.
+  function resolveWiki(t, target, dir) {
+    let cands;
+    if (target.includes('/')) {
+      const ends = (p, x) => p === x || p === `${x}.md` || p.endsWith(`/${x}`) || p.endsWith(`/${x}.md`);
+      const blobs = [...t.byPath.values()].filter((e) => e.t === 'blob').map((e) => e.p);
+      cands = blobs.filter((p) => ends(p, target));
+      if (!cands.length) cands = blobs.filter((p) => ends(p.toLowerCase(), target.toLowerCase()));
+    } else {
+      cands = t.names.get(target) ?? [];
+      if (!cands.length) cands = [...t.names].filter(([k]) => k.toLowerCase() === target.toLowerCase()).flatMap(([, ps]) => ps);
+    }
+    return [...cands].sort((a, b) => (dirOf(b) === dir) - (dirOf(a) === dir) || a.length - b.length || a.localeCompare(b))[0] ?? null;
+  }
+  // How a note's links resolve: in-app for files of this vault, GitLab-free; outside or missing ones are marked, not followed.
+  function ctxFor(v, t, at, dir) {
+    const tag = (h, cls, title) => `<a${h ? ` href="${esc(h)}"` : ''}${cls ? ` class="${cls}"` : ''}${title ? ` title="${esc(title)}"` : ''}>`;
+    const anchor = (h) => (h ? `w-${slugOf(decode(h))}` : '');
+    const inVault = (p, hash) => {
+      const e = p === '' ? { p: '' } : t.byPath.get(p) ?? t.byPath.get(`${p}.md`);
+      return e ? tag(href(v, e.p, anchor(hash))) : tag(null, 'w-broken', 'Not in the vault\'s default branch');
+    };
+    const gl = `${t.web_url}/-/`;
+    return {
+      link(raw) {
+        const h = raw.trim();
+        if (!h) return null;
+        if (h.startsWith('#')) return tag(href(v, at, anchor(h.slice(1))));
+        if (h.startsWith(gl)) {
+          const m = h.slice(gl.length).match(/^(?:blob|tree)\/[^/]+\/([^#?]*)(?:[^#]*#(.*))?/);
+          if (m) return inVault(decode(m[1]).replace(/\/$/, ''), m[2]);
+        }
+        if (/^https?:\/\//i.test(h)) return tag(h);
+        if (/^[a-z][\w+.-]*:/i.test(h)) return null; // mailto:, javascript:… stay text
+        const [path, hash] = h.split('#');
+        const p = norm(dir, decode(path.split('?')[0]));
+        return p === null ? tag(null, 'w-out', 'Points outside this vault') : inVault(p.replace(/\/$/, ''), hash);
+      },
+      img(raw) {
+        const h = raw.trim();
+        if (/^https?:\/\//i.test(h)) return h;
+        const p = norm(dir, decode(h.split(/[?#]/)[0]));
+        return p && t.byPath.get(p)?.t === 'blob' && RASTER.test(p) ? `/api/wiki/raw?v=${v.id}&p=${encodeURIComponent(p)}` : null;
+      },
+      wiki(inner, embed) {
+        const [targetPart, alias] = inner.split(/\|(.*)/s);
+        const [rawTarget, heading] = targetPart.split(/#(.*)/s);
+        const target = rawTarget.trim().replace(/\.md$/i, '');
+        const text = esc(alias?.trim() || [target, heading?.trim()].filter(Boolean).join(' › '));
+        const p = target ? resolveWiki(t, target, dir) : at;
+        if (embed && p && RASTER.test(p)) return `<img src="/api/wiki/raw?v=${v.id}&p=${encodeURIComponent(p)}" alt="${esc(target)}">`;
+        if (!p) return `<a class="w-broken" title="${esc(`No note named ${target} in this vault`)}">${text}</a>`;
+        return `<a href="${esc(href(v, p, heading ? anchor(heading.trim()) : ''))}">${text}</a>`;
+      },
+    };
+  }
+
+  function renderTabs() {
+    $('wikiTabs').innerHTML = vaults.map((v) =>
+      `<button type="button" data-v="${esc(v.name)}" title="${esc(v.path)}"${v === curV ? ' aria-current="page"' : ''}>${esc(vName(v))}</button>`).join('');
+    $('wikiTabs').style.display = vaults.length ? '' : 'none'; // .tabs sets display, which would beat [hidden]
+  }
+  function drawTree(v, t) {
+    const q = $('wq').value.trim().toLowerCase(), hid = showHidden(), open = openSet(v), at = cur?.p ?? '';
+    const root = { dirs: new Map(), files: [] };
+    for (const e of t.entries) {
+      if (e.t !== 'blob' || (!hid && hiddenPath(e.p)) || (q && !e.p.toLowerCase().includes(q))) continue;
+      let n = root;
+      for (const s of e.p.split('/').slice(0, -1)) { if (!n.dirs.has(s)) n.dirs.set(s, { dirs: new Map(), files: [] }); n = n.dirs.get(s); }
+      n.files.push(e);
+    }
+    const count = (n) => n.files.filter((f) => NOTE.test(f.p)).length + [...n.dirs.values()].reduce((a, d) => a + count(d), 0);
+    const name = (p) => p.split('/').pop();
+    const sortFiles = (fs, top) => {
+      // Blueprints and logs are named YYYYMMDD_…: newest first. index.md leads the root.
+      const dated = fs.filter((f) => /^\d{8}/.test(name(f.p))).length > fs.length / 2;
+      return [...fs].sort((a, b) => (top && (name(b.p) === 'index.md') - (name(a.p) === 'index.md')) ||
+        (dated ? name(b.p).localeCompare(name(a.p)) : name(a.p).localeCompare(name(b.p), undefined, { numeric: true })));
+    };
+    const file = (f) => NOTE.test(f.p)
+      ? `<a href="${esc(href(v, f.p))}" title="${esc(f.p)}"${f.p === at ? ' aria-current="page"' : ''}>${esc(name(f.p).replace(/\.md$/i, ''))}</a>`
+      : `<a class="w-other" href="${esc(glUrl(t, f.p))}" target="_blank" rel="noopener" title="Open ${esc(f.p)} in GitLab">${esc(name(f.p))} ↗</a>`;
+    const walk = (n, pre, top) => {
+      const files = sortFiles(n.files, top).map(file).join('');
+      const dirs = [...n.dirs].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([d, sub]) => {
+        const p = pre + d;
+        const isOpen = q || open.has(p) || at.startsWith(`${p}/`);
+        return `<details data-p="${esc(p)}"${isOpen ? ' open' : ''}><summary><span class="chev">▶</span>${esc(d)}<span class="w-n">${count(sub)}</span></summary>` +
+          `<div class="w-kids">${walk(sub, `${p}/`, false)}</div></details>`;
+      }).join('');
+      return top ? files + dirs : dirs + files;
+    };
+    const body = walk(root, '', true);
+    $('wTree').innerHTML = (body || `<p class="s-help" style="margin:8px">${q ? 'No file matches.' : 'No notes in this vault\'s default branch.'}</p>`) +
+      `<div class="w-foot"><label><input type="checkbox" id="wHid"${hid ? ' checked' : ''}> Show hidden</label>` +
+      `${t.truncated ? '<span>Only the first 3 000 files are listed.</span>' : ''}</div>`;
+  }
+  function crumb(v, t, p) {
+    const segs = p ? p.split('/') : [];
+    const parts = [`<a href="${esc(href(v, ''))}">${esc(vName(v))}</a>`,
+      ...segs.map((s, k) => (k === segs.length - 1 ? `<b>${esc(s)}</b>` : `<a href="${esc(href(v, segs.slice(0, k + 1).join('/')))}">${esc(s)}</a>`))];
+    const back = history.state?.fromIssue; // came from an issue's "Vault notes": one click back to it
+    return `<div class="w-crumb">${back ? `<button type="button" class="btn sm" data-act="back">← Back to #${esc(back.split(':')[1])}</button>` : ''}` +
+      `${parts.join('<span>/</span>')}<a class="w-gl" href="${esc(glUrl(t, p))}" target="_blank" rel="noopener">Open in GitLab ↗</a></div>`;
+  }
+  function chips(meta) {
+    const rows = Object.entries(meta ?? {}).filter(([, val]) => val).slice(0, 10);
+    return rows.length ? `<div class="w-fm">${rows.map(([k, val]) => `<span>${esc(k)} <b>${/^https?:\/\/\S+$/.test(val)
+      ? `<a href="${esc(val)}" target="_blank" rel="noopener">${esc(val.replace(/^https?:\/\/[^/]+\//, ''))}</a>` : esc(val)}</b></span>`).join('')}</div>` : '';
+  }
+  function anchors() {
+    const seen = new Map();
+    $('wRead').querySelectorAll('.w-md :is(h1, h2, h3, h4, h5, h6)').forEach((h) => {
+      let id = `w-${slugOf(h.textContent)}`; // prefixed: a heading "Settings" must not become id="settings" (the dialog)
+      const n = seen.get(id) ?? 0;
+      seen.set(id, n + 1);
+      if (n) id += `-${n}`;
+      h.id = id;
+    });
+  }
+  const jump = (hash) => {
+    const el = hash && document.getElementById(decode(hash));
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if ($('wikiPanel').getBoundingClientRect().top < 0) $('wikiPanel').scrollIntoView({ block: 'start' }); // a new note starts at its top
+  };
+  const noteHtml = (v, t, path, text) => {
+    text = text.replace(/^\uFEFF/, ''); // a BOM would hide the first heading
+    const { meta, body } = frontMatter(text);
+    const html = /\.txt$/i.test(path) ? `<pre>${esc(text)}</pre>`
+      : safeHtml(mdToHtml(body, ctxFor(v, t, path, dirOf(path))), { resolve: wikiResolve, keep: ['class'] });
+    return { meta, html };
+  };
+  // The issue a note tracks (its tracker_url / Tracker header, in YAML, bold or table form), when that issue is on My work.
+  function issueOf(src) {
+    const norm = (u) => u.toLowerCase().replace(/\/-\/(?:work_items|issues)\//, '/-/i/');
+    for (const m of src.slice(0, 4000).matchAll(/tracker(?:_url)?\b[^\n]{0,30}?(https?:\/\/[^\s|)*>`]+)/gi)) { // also "**Tracker:** #1167 / https://…"
+      const i = data.issues?.find((x) => norm(x.web_url) === norm(m[1]));
+      if (i) return i;
+    }
+    return null;
+  }
+  async function text(v, e) {
+    if (!texts.has(e.sha)) texts.set(e.sha, (await getJson(`/api/wiki/file?v=${v.id}&p=${encodeURIComponent(e.p)}`)).text);
+    return texts.get(e.sha);
+  }
+
+  async function openAt(v, p, hash) {
+    const my = ++seq;
+    curV = v;
+    renderTabs();
+    let t;
+    try { t = await tree(v); } catch (e) {
+      if (my === seq) { $('wTree').innerHTML = ''; read(box(e.status === 404 ? e.message : `Could not load ${vName(v)}: ${e.message}`)); }
+      return;
+    }
+    if (my !== seq) return;
+    if (p === null) p = ['index.md', 'README.md'].find((x) => t.byPath.has(x)) ?? '';
+    const e = p === '' ? { p: '', t: 'tree' } : t.byPath.get(p);
+    cur = { v, p };
+    store.set('wikiLast', JSON.stringify({ v: v.name, p }));
+    drawTree(v, t);
+    document.title = `${p ? p.split('/').pop().replace(/\.md$/i, '') : vName(v)} · Wiki · Pipeline Board`;
+    if (!e) return read(crumb(v, t, '') + box(`This note is not in ${vName(v)} any more.`, 'root', 'Open the vault'));
+    if (e.t === 'tree') return folder(v, t, p, my);
+    if (RASTER.test(p)) return read(crumb(v, t, p) + `<div class="w-md"><img src="/api/wiki/raw?v=${v.id}&p=${encodeURIComponent(p)}" alt="${esc(p)}"></div>`);
+    if (!NOTE.test(p)) return read(crumb(v, t, p) + box('This file opens in GitLab only.'));
+    if (!texts.has(e.sha)) read(crumb(v, t, p) + '<p class="w-head">Loading…</p>');
+    try {
+      const src = await text(v, e);
+      const { meta, html } = noteHtml(v, t, p, src);
+      if (my !== seq) return;
+      const iss = issueOf(src);
+      read(crumb(v, t, p) + chips(meta) +
+        (iss ? `<p class="w-head"><button type="button" class="btn sm" data-act="issue" data-key="${esc(iss.key)}">Open #${esc(iss.iid)} in My work</button></p>` : '') +
+        `<div class="w-md">${html}</div>`);
+      const h1 = $('wRead').querySelector('.w-md h1');
+      if (h1) document.title = `${h1.textContent} · Wiki · Pipeline Board`;
+      anchors();
+      jump(hash);
+    } catch (err) { if (my === seq) read(crumb(v, t, p) + box(err.message)); }
+  }
+  // A folder: its index/README note if it has one, then what is inside.
+  async function folder(v, t, p, my) {
+    const pre = p ? `${p}/` : '', hid = showHidden();
+    const kids = t.entries.filter((e) => e.p.startsWith(pre) && e.p.length > pre.length && !e.p.slice(pre.length).includes('/') && (hid || !hiddenPath(e.p)))
+      .sort((a, b) => (b.t === 'tree') - (a.t === 'tree') || a.p.localeCompare(b.p, undefined, { numeric: true }));
+    const inside = (d) => t.entries.filter((e) => e.t === 'blob' && e.p.startsWith(`${d}/`) && NOTE.test(e.p) && (hid || !hiddenPath(e.p))).length;
+    const list = `<ul class="w-list">${kids.map((e) => {
+      const n = e.p.slice(pre.length);
+      if (e.t === 'tree') return `<li><a href="${esc(href(v, e.p))}">📁 ${esc(n)}<span class="w-n">${inside(e.p)}</span></a></li>`;
+      return NOTE.test(e.p) ? `<li><a href="${esc(href(v, e.p))}">${esc(n.replace(/\.md$/i, ''))}</a></li>`
+        : `<li><a href="${esc(glUrl(t, e.p))}" target="_blank" rel="noopener">${esc(n)} ↗</a></li>`;
+    }).join('')}</ul>`;
+    read(crumb(v, t, p) + list);
+    const idx = ['index.md', '_index.md', 'README.md'].map((x) => pre + x).map((x) => t.byPath.get(x)).find(Boolean);
+    if (!idx) return;
+    try {
+      const { html } = noteHtml(v, t, idx.p, await text(v, idx));
+      if (my === seq) { read(crumb(v, t, p) + `<div class="w-md">${html}</div><hr>` + list); anchors(); }
+    } catch {} // the list alone is fine
+  }
+  async function search(q) {
+    const v = curV;
+    if (!v || q.length < 2) return;
+    const my = ++seq;
+    const t = await tree(v).catch(() => null);
+    if (!t) return;
+    read(crumb(v, t, '') + `<p class="w-head">Searching ${esc(vName(v))} for “${esc(q)}”…</p>`);
+    try {
+      const r = await getJson(`/api/wiki/search?v=${v.id}&q=${encodeURIComponent(q)}`);
+      if (my !== seq) return;
+      const byFile = new Map();
+      for (const h of r.hits) byFile.set(h.path, [...(byFile.get(h.path) ?? []), h]);
+      const re = new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      const mark = (s) => esc(s).replace(re, (x) => `<mark>${x}</mark>`);
+      read(crumb(v, t, '') + `<p class="w-head">${byFile.size} file${byFile.size === 1 ? '' : 's'} with “${esc(q)}”` +
+        `${r.capped ? ' · <b>first 100 matches only — make the search narrower</b>' : ''}</p>` +
+        ([...byFile].map(([path, hs]) => `<div class="w-res"><a href="${esc(href(v, path))}">${esc(path)}</a>` +
+          hs.map((h) => `<pre>${mark(h.data.trim())}</pre>`).join('') + '</div>').join('') || box('Nothing found.')));
+    } catch (err) { if (my === seq) read(box(err.message)); }
+  }
+
+  // Reads the URL: /wiki?v=<vault>&p=<path>#<heading>. Without a vault, the last one read (or the first tab).
+  async function show() {
+    if (pageOf() !== 'wiki' || !data) return;
+    shown = true;
+    renderTabs();
+    if (!group) { $('wTree').innerHTML = ''; return read(box('Show your team\'s product vaults here: set the wiki group in ⚙ Settings → Wiki.', 'settings', 'Open Settings')); }
+    if (!vaults.length) { $('wTree').innerHTML = ''; return read(box('Pick the vaults to show.', 'pick', 'Choose vaults')); }
+    const u = new URLSearchParams(location.search);
+    let v = byName(u.get('v') ?? ''), p = u.has('p') ? u.get('p') : null;
+    if (!v) {
+      const last = (() => { try { return JSON.parse(store.get('wikiLast') || 'null'); } catch { return null; } })();
+      v = (last && byName(last.v)) || vaults[0];
+      p = last && byName(last.v) ? last.p : null;
+      history.replaceState(null, '', href(v, p));
+    }
+    await openAt(v, p, location.hash.slice(1));
+  }
+  const go = (url) => { history.pushState(null, '', url); show(); };
+
+  $('wikiPanel').addEventListener('click', (e) => {
+    const tab = e.target.closest('#wikiTabs button');
+    if (tab) { $('wq').value = ''; return go(href(byName(tab.dataset.v))); } // a filter typed for one vault means nothing in the next
+    const a = e.target.closest('a[href^="/wiki?"]');
+    if (a) {
+      if (e.button || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const u = new URL(a.href);
+      if (e.ctrlKey || e.metaKey) { // like issue rows: Ctrl+click opens GitLab
+        const v = byName(u.searchParams.get('v')), t = v && trees.get(v.id);
+        if (t) window.open(glUrl(t, u.searchParams.get('p') ?? ''), '_blank', 'noopener');
+        return;
+      }
+      if (u.search === location.search && u.hash) { history.pushState(null, '', u.pathname + u.search + u.hash); return jump(u.hash.slice(1)); }
+      return go(u.pathname + u.search + u.hash);
+    }
+    const b = e.target.closest('[data-act]');
+    if (b?.dataset.act === 'settings') settings.open();
+    else if (b?.dataset.act === 'pick') picker.open();
+    else if (b?.dataset.act === 'root' && curV) go(href(curV, ''));
+    else if (b?.dataset.act === 'back') {
+      const k = history.state?.fromIssue;
+      addEventListener('popstate', () => drawer.openIssue(k), { once: true }); // after showPage has switched back
+      history.back();
+    } else if (b?.dataset.act === 'issue') {
+      history.pushState(null, '', '/issues');
+      showPage();
+      drawer.openIssue(b.dataset.key);
+    }
+  });
+  $('wTree').addEventListener('change', (e) => {
+    if (e.target.id !== 'wHid') return;
+    store.set('wikiHidden', e.target.checked ? '1' : '0');
+    if (curV && trees.get(curV.id)) drawTree(curV, trees.get(curV.id));
+  });
+  $('wTree').addEventListener('toggle', (e) => { // remember which folders are open, per vault
+    const p = e.target.dataset?.p;
+    if (!p || !curV || $('wq').value.trim()) return;
+    const open = openSet(curV);
+    e.target.open ? open.add(p) : open.delete(p);
+    store.set(`wikiOpen:${curV.id}`, JSON.stringify([...open]));
+  }, true);
+  $('wq').addEventListener('input', () => { const t = curV && trees.get(curV.id); if (t) drawTree(curV, t); });
+  $('wq').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); search($('wq').value.trim()); }
+    else if (e.key === 'Escape' && $('wq').value) { $('wq').value = ''; $('wq').dispatchEvent(new Event('input')); }
+  });
+  $('wikiGear').addEventListener('click', () => (group ? picker.open() : settings.open()));
+  onPage.push((page) => page === 'wiki' && show());
+
+  return {
+    // Each board refresh carries the wiki settings; the page re-reads its URL the first time, or when they changed.
+    update(d) {
+      const next = JSON.stringify(d.wiki ?? {}), changed = next !== JSON.stringify({ group, vaults });
+      group = d.wiki?.group ?? null;
+      vaults = d.wiki?.vaults ?? [];
+      if (curV) curV = vaults.find((v) => v.id === curV.id) ?? null;
+      if (pageOf() === 'wiki' && (!shown || changed)) show();
+      else if (changed) renderTabs();
+    },
+  };
+})();
+
+/* ---------- Vault picker: which repos of the wiki group show as tabs on the Wiki page ---------- */
+const picker = (() => {
+  const dlg = $('wikiDlg');
+  let list = [], ticked = new Set(), max = 30;
+  const note = (kind, text) => { $('wvMsg').className = `s-msg ${kind}`; $('wvMsg').textContent = text; };
+  const counter = () => { $('wvCount').textContent = `${ticked.size} ticked · ${list.length} in the group`; };
+  function draw() {
+    const q = $('wvQ').value.trim().toLowerCase();
+    const rows = list.filter((x) => !q || x.name.toLowerCase().includes(q))
+      .sort((a, b) => ticked.has(b.id) - ticked.has(a.id) || (b.activity ?? '').localeCompare(a.activity ?? ''));
+    $('wvList').innerHTML = rows.map((x) => `<label title="${esc(x.path)}"><input type="checkbox" value="${x.id}"${ticked.has(x.id) ? ' checked' : ''}>` +
+      `<span>${esc(x.name)}</span>${x.branch && x.branch !== 'main' ? `<span class="kind">${esc(x.branch)}</span>` : ''}` +
+      `<span class="w-ago">${x.activity ? `updated ${ago(x.activity)}` : ''}</span></label>`).join('') || '<p class="s-help">No repo matches.</p>';
+    counter();
+  }
+  async function open() {
+    if (!dlg.open) dlg.showModal();
+    note('', '');
+    $('wvQ').value = '';
+    $('wvList').innerHTML = '<p class="s-help">Loading the group…</p>';
+    try {
+      const r = await getJson('/api/wiki/projects');
+      list = r.projects;
+      ticked = new Set(r.ticked);
+      max = r.max;
+      $('wvTitle').textContent = `Vaults in ${r.group.path}`;
+      draw();
+      $('wvQ').focus();
+    } catch (e) { $('wvList').innerHTML = ''; note('bad', e.message); }
+  }
+  $('wvQ').addEventListener('input', draw);
+  $('wvList').addEventListener('change', (e) => {
+    const id = +e.target.value;
+    if (!e.target.checked) ticked.delete(id);
+    else if (ticked.size >= max) { e.target.checked = false; note('warn', `Up to ${max} vaults — untick one first.`); return; }
+    else ticked.add(id);
+    note('', '');
+    counter();
+  });
+  $('wvSave').addEventListener('click', async () => {
+    const r = await jsonApi('PUT', '/api/wiki/vaults', { ids: [...ticked] });
+    if (!r.ok) return note('bad', r.error);
+    dlg.close();
+    toast(`${ticked.size} vault${ticked.size === 1 ? '' : 's'} on the Wiki page`, 'good', 2500);
+    if (settings.isOpen()) settings.open();
+    tick();
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); });
+  return { open };
+})();
+
 /* ---------- Settings: the token is sent once to the local server, checked against GitLab, and never read back ---------- */
 const settings = (() => {
   const dlg = $('settings');
@@ -2022,6 +2811,10 @@ const settings = (() => {
       drawSources(s.sources);
       drawSources(s.issueSources, 'iss');
       drawHidden(s.hidden);
+      wikiGroup = s.wiki.group;
+      if (document.activeElement !== $('wGroup')) $('wGroup').value = s.wiki.group?.path ?? '';
+      $('wPick').textContent = `Choose vaults… (${s.wiki.vaults.length} ticked)`;
+      $('wPick').disabled = !s.wiki.group;
     } catch {
       $('sStatus').className = 's-status bad';
       $('sStatus').textContent = 'The board server is not running.';
@@ -2147,6 +2940,23 @@ const settings = (() => {
     const b = e.target.closest('.rm');
     if (b) saveHidden(hiddenList.filter((h) => h !== b.dataset.h), `Showing ${b.dataset.h} again`);
   });
+  /* Wiki group: a different group drops the ticked vaults (their ids belong to the old one) */
+  let wikiGroup = null;
+  async function saveWikiGroup() {
+    const value = $('wGroup').value.trim();
+    if (wikiGroup && value !== wikiGroup.path && !confirm('Change the wiki group? The vaults ticked in the current group are cleared.')) return;
+    $('wGroupSave').disabled = true;
+    try {
+      const r = await api('PUT', '/api/wiki/group', { path: value });
+      if (!r.ok) { note('wMsg', 'bad', r.error); return; }
+      note('wMsg', 'good', r.wiki.group ? `Wiki group: ${r.wiki.group.path}${r.wiki.vaults.length ? '' : ' — now choose the vaults to show.'}` : 'Wiki turned off.');
+      load();
+      tick();
+    } finally { $('wGroupSave').disabled = false; }
+  }
+  $('wGroupSave').addEventListener('click', saveWikiGroup);
+  $('wGroup').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveWikiGroup(); } });
+  $('wPick').addEventListener('click', () => picker.open());
   $('sQuit').addEventListener('click', async () => {
     if (!confirm('Quit Pipeline Board? Open the app again to bring it back.')) return;
     await api('POST', '/api/quit', {}).catch(() => {});
@@ -2186,6 +2996,7 @@ async function tick() {
     render();
     notifyFinished(d);
     inbox.update(d);
+    wiki.update(d);
     const t = new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     // The server answers at once with its last snapshot and refreshes behind it, so an old one means a sweep is
     // running: ask again shortly rather than at the next interval. A failed sweep keeps the old board on screen.

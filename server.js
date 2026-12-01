@@ -81,7 +81,8 @@ const isHidden = (p) => hidden().some((h) => { const re = wildcard(h); return re
 /* ---------- GitLab ---------- */
 
 // Reads by default; a write (method + body) is only ever sent for a click on the My work page.
-const gitlab = (tok) => async (p, { method = 'GET', body } = {}) => {
+// raw: hand back the Response itself (after the same error checks) when the caller needs headers or bytes.
+const gitlab = (tok) => async (p, { method = 'GET', body, raw = false } = {}) => {
   const base = gitlabUrl();
   if (!base) throw noGitlab();
   let r;
@@ -96,6 +97,7 @@ const gitlab = (tok) => async (p, { method = 'GET', body } = {}) => {
   if (r.status === 401) throw Object.assign(new Error('GitLab rejected the token (expired or revoked). Update it in Settings.'), { code: 'TOKEN_REJECTED' });
   if (r.status === 403 && method !== 'GET') throw Object.assign(new Error('GitLab refused: the token needs the api scope (or you lack permission on this project).'), { status: 403 });
   if (!r.ok) throw Object.assign(new Error(`GitLab ${r.status} on ${p.split('?')[0]}`), { status: r.status });
+  if (raw) return r;
   return r.status === 204 ? null : r.json(); // e.g. "mark all To-Dos done" answers with no body
 };
 
@@ -422,6 +424,173 @@ async function runners(get) {
   }));
 }
 
+/* ---------- Wiki: the team's product vaults (one GitLab repo of markdown notes per product, all in one group) ---------- */
+// Read-only and on demand: nothing here runs in the sweep. A vault is read only once the user ticked it, and only when
+// the Wiki page asks. The page may name a vault and a path, but only files listed in the tree of a ticked vault of the
+// configured group are ever fetched, by numeric project id and blob sha — never a path the page made up.
+const WIKI_MAX = 30; // ticked vaults; bounds every fan-out over them
+const HOUR = 3600000, VAULT_MS = 10 * 60 * 1000, SEARCH_MS = 60000;
+const BLOB_CACHE = 64 * 1024 * 1024;
+const NOTE_MAX = 1024 * 1024, IMAGE_MAX = 10 * 1024 * 1024;
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+const NOTE_EXT = /\.(md|markdown|txt)$/i;
+const wikiCfg = () => ({ group: null, vaults: [], ...readConfig().wiki });
+const wikiView = () => { const w = wikiCfg(); return { group: w.group, vaults: w.vaults }; };
+let wikiList = { at: 0, p: null, gid: null };
+let vaultHeads = new Map(), vaultTrees = new Map(), blobs = new Map(), searches = new Map();
+let blobBytes = 0;
+function resetWiki() {
+  wikiList = { at: 0, p: null, gid: null };
+  vaultHeads = new Map(); vaultTrees = new Map(); blobs = new Map(); searches = new Map(); blobBytes = 0;
+  issueHits = new Map();
+}
+// A failed lookup must not stay cached: the next ask tries again.
+const keep = (map, key, entry) => { map.set(key, entry); entry.p.catch(() => { if (map.get(key) === entry) map.delete(key); }); return entry.p; };
+const wikiErr = (status, message) => Object.assign(new Error(message), { http: status });
+
+// The wiki group's projects (default branch, web URL, last activity) — for the picker and every vault call. 1 h.
+function wikiProjects(get, fresh = false) {
+  const g = wikiCfg().group;
+  if (!g) return Promise.reject(wikiErr(400, 'Set the wiki group in Settings first.'));
+  if (!fresh && wikiList.p && wikiList.gid === g.id && Date.now() - wikiList.at < HOUR) return wikiList.p;
+  const p = (async () => {
+    const all = [];
+    for (let page = 1; page <= 10; page++) { // 1 000 vaults is plenty
+      const batch = await get(`/groups/${g.id}/projects?include_subgroups=true&archived=false&simple=true&per_page=100&page=${page}`);
+      all.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return all.map((x) => ({ id: x.id, path: x.path_with_namespace, name: x.path, branch: x.default_branch ?? null, web_url: x.web_url, activity: x.last_activity_at }));
+  })();
+  wikiList = { at: Date.now(), p, gid: g.id };
+  p.catch(() => { if (wikiList.p === p) wikiList = { at: 0, p: null, gid: null }; });
+  return p;
+}
+// A ticked vault with its project info. Anything else is refused: this is what keeps the proxy inside the wiki group.
+async function vault(get, id) {
+  if (!wikiCfg().vaults.some((v) => v.id === id)) throw wikiErr(403, 'That vault is not ticked in Settings.');
+  const info = (await wikiProjects(get)).find((x) => x.id === id);
+  if (!info) throw wikiErr(404, 'That vault is no longer in the wiki group: untick it in ⚙.');
+  return info;
+}
+// The default branch's head commit, checked at most every 10 min; the tree is fetched again only when it moved.
+function vaultHead(get, v) {
+  const hit = vaultHeads.get(v.id);
+  if (hit && Date.now() - hit.at < VAULT_MS) return hit.p;
+  return keep(vaultHeads, v.id, { at: Date.now(), p: v.branch
+    ? get(`/projects/${v.id}/repository/branches/${encodeURIComponent(v.branch)}`).then((b) => b.commit.id)
+    : Promise.resolve(null) }); // empty repo
+}
+// Every file and folder of the vault at its head. Keyset pages pinned to the head sha, so the pages agree with each other.
+async function vaultTree(get, v) {
+  const sha = await vaultHead(get, v);
+  if (!sha) return { head: null, entries: [], truncated: false };
+  const hit = vaultTrees.get(v.id);
+  if (hit?.sha === sha) return hit.p;
+  return keep(vaultTrees, v.id, { sha, p: (async () => {
+    const base = `/projects/${v.id}/repository/tree?recursive=true&per_page=100&pagination=keyset&ref=${sha}`;
+    const entries = [];
+    let next = '', truncated = false;
+    for (let page = 0; ; page++) {
+      if (page === 30) { truncated = true; break; } // ponytail: 3 000 entries; a bigger vault shows a note instead
+      const r = await get(base + next, { raw: true });
+      for (const e of await r.json()) if (e.type === 'blob' || e.type === 'tree') entries.push({ p: e.path, t: e.type, sha: e.id });
+      // Only the token is taken from GitLab's next link; the URL is rebuilt here, so no other host is ever followed.
+      const tok = (r.headers.get('link') ?? '').split(',').find((l) => /rel="next"/.test(l))?.match(/[?&]page_token=([\w%=.-]+)/)?.[1];
+      if (!tok) break;
+      next = `&page_token=${tok}`;
+    }
+    return { head: sha, entries, truncated };
+  })() });
+}
+// The one check every file route goes through: p must be a blob listed in that ticked vault's tree.
+async function vaultFile(get, id, p) {
+  if (typeof p !== 'string' || !p || p.length > 400 || /[\0\\]/.test(p) || p.startsWith('/') || p.split('/').some((s) => !s || s === '.' || s === '..')) {
+    throw wikiErr(400, 'Not a path in this vault.');
+  }
+  const v = await vault(get, id);
+  const e = (await vaultTree(get, v)).entries.find((x) => x.p === p && x.t === 'blob');
+  if (!e || !/^[0-9a-f]{40,64}$/.test(e.sha)) throw wikiErr(404, 'That file is not in the vault (any more).');
+  return { v, e };
+}
+// File content by blob sha: a sha never changes, so it is cached until the 64 MB budget pushes it out (oldest read first).
+async function vaultBlob(get, id, sha, max) {
+  const hit = blobs.get(sha);
+  if (hit) { blobs.delete(sha); blobs.set(sha, hit); return hit; } // most recently read goes last
+  const r = await get(`/projects/${id}/repository/blobs/${sha}/raw`, { raw: true });
+  if (+r.headers.get('content-length') > max) { r.body?.cancel(); throw wikiErr(413, 'Too large to show here: open it in GitLab.'); }
+  const buf = Buffer.from(await r.arrayBuffer()); // ponytail: no Content-Length means read, then check
+  if (buf.length > max) throw wikiErr(413, 'Too large to show here: open it in GitLab.');
+  blobs.set(sha, buf);
+  blobBytes += buf.length;
+  for (const [k, b] of blobs) { if (blobBytes <= BLOB_CACHE) break; blobs.delete(k); blobBytes -= b.length; }
+  return buf;
+}
+// GitLab's blob search in one vault. It answers at most 100 lines, so a full page is reported as capped.
+function vaultSearch(get, v, q) {
+  const key = `${v.id}\n${q}`, hit = searches.get(key);
+  if (hit && Date.now() - hit.at < SEARCH_MS) return hit.p;
+  return keep(searches, key, { at: Date.now(), p: (async () => {
+    const r = await get(`/projects/${v.id}/search?scope=blobs&search=${encodeURIComponent(q)}${v.branch ? `&ref=${encodeURIComponent(v.branch)}` : ''}&per_page=100`, { raw: true });
+    const rows = await r.json();
+    return { capped: rows.length >= 100 || +r.headers.get('x-total') >= 100,
+      hits: rows.filter((h) => !/(^|\/)\./.test(h.path)).map((h) => ({ path: h.path, startline: h.startline, data: h.data })) };
+  })() });
+}
+
+// Which vault belongs to a Pipelines / My work tab: its own setting (a ticked id, or 0 = none), else a guess by name —
+// a tab nxt/tmn/tmnglobal goes with tmnglobal-vault. Only ticked vaults count.
+const vaultKey = (n) => n.toLowerCase().replace(/_/g, '-').replace(/[- ]?vaul[a-z]?$/, '');
+function guessVault(path) {
+  const vs = wikiCfg().vaults;
+  for (const seg of path.toLowerCase().replace(/_/g, '-').split('/').reverse()) {
+    const v = vs.find((x) => vaultKey(x.name) === seg);
+    if (v) return v.id;
+  }
+  return null;
+}
+function vaultOf(src) {
+  const guess = guessVault(src.path ?? '');
+  const own = src.vault === 0 ? 0 : wikiCfg().vaults.some((v) => v.id === src.vault) ? src.vault : null;
+  return { vault: own, wikiGuess: guess, wikiVault: own === 0 ? null : own ?? guess };
+}
+// A tab's ⚙ sends '' (auto), 0 (none) or a ticked vault id.
+function vaultSetting(body) {
+  if (body.vault === undefined || body.vault === null || body.vault === '') return {};
+  const id = Number(body.vault);
+  if (id === 0) return { vault: 0 };
+  if (!wikiCfg().vaults.some((v) => v.id === id)) return { error: 'Tick that vault in Settings → Wiki first.' };
+  return { vault: id };
+}
+// The notes of one vault that point at an issue. GitLab's blob search answers at most 100 lines, so a broad search
+// (every tracker_url, or the bare iid) would silently lose notes; two narrow searches stay far below that, and only
+// lines holding the issue's full URL count (another group's project with the same name, or #10110, do not).
+const NOTES_MS = 10 * 60 * 1000;
+let issueHits = new Map();
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function issueNotes(get, v, project, iid, byName) {
+  const key = `${v.id}\n${project}\n${iid}\n${byName ? 1 : 0}`, hit = issueHits.get(key);
+  if (hit && Date.now() - hit.at < NOTES_MS) return hit.p;
+  return keep(issueHits, key, { at: Date.now(), p: (async () => {
+    const seg = project.split('/').pop();
+    const exact = new RegExp(`/${reEsc(project)}/-/(?:work_items|issues)/${iid}(?!\\d)`, 'i');
+    const found = new Map();
+    for (const kind of ['work_items', 'issues']) {
+      for (const h of (await vaultSearch(get, v, `${seg}/-/${kind}/${iid}`)).hits) if (exact.test(h.data)) found.set(h.path, 'tracker');
+    }
+    // Older issue files lack the header, but vault files are named after the iid: a weaker signal, asked for only in the
+    // tab's own vault or a vault that already had a real hit.
+    if (byName || found.size) {
+      const named = new RegExp(`^(\\d{8}_)?${iid}[-_]`);
+      for (const e of (await vaultTree(get, v)).entries) {
+        if (e.t === 'blob' && /\.md$/i.test(e.p) && !/(^|\/)\./.test(e.p) && named.test(e.p.split('/').pop()) && !found.has(e.p)) found.set(e.p, 'name');
+      }
+    }
+    const rank = (p) => (p.startsWith('01_raw/') ? 0 : p.startsWith('02_analysis/') ? 1 : 2);
+    return [...found].map(([path, by]) => ({ path, by })).sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
+  })() });
+}
+
 async function build() {
   if (!gitlabUrl()) throw noGitlab();
   const tok = token().value;
@@ -576,6 +745,7 @@ function resetData({ token: tokenChanged = false } = {}) {
     jobsCache = new Map(); fallbackCache.clear(); mrBranch.clear(); mrCache.clear(); runnerInfo.clear(); me = canWrite = null;
     fs.rm(SNAPSHOT_FILE, { force: true }, () => {}); // another account's issues must not show at the next start
     failures.clear(); fs.rm(FAIL_FILE, { force: true }, () => {});
+    resetWiki(); // another account may not see the same vaults
   }
 }
 
@@ -667,15 +837,108 @@ async function settingsView() {
   return {
     source: t.source, hint: t.value ? `…${t.value.slice(-4)}` : null, check,
     gitlab: gitlabUrl(), envs: envs(), devJob: devJob(), copy: copy(), sources: sources(), issueSources: issueSources(), hidden: hidden(),
+    wiki: wikiView(),
   };
 }
+
+// Wiki routes answer GitLab's own refusals plainly: a vault the token can't read any more is a 404 for the page.
+async function wikiRoute(res, fn) {
+  try {
+    const tok = token().value;
+    if (!tok) throw wikiErr(400, 'Add a token first.');
+    await fn(gitlab(tok));
+  } catch (e) {
+    if (e.http) return send(res, e.http, { error: e.message });
+    if (e.status === 403 || e.status === 404) return send(res, 404, { error: 'This vault can\'t be read with your token any more: untick it in ⚙.' });
+    send(res, 502, { error: e.message, code: e.code });
+  }
+}
+const wikiQuery = (req) => { const u = new URL(req.url, 'http://x').searchParams; return { v: Number(u.get('v')), p: u.get('p'), q: u.get('q') }; };
 
 // The same group/project list backs two settings: repos on the board ("sources") and where issues come from.
 const listKey = (body) => (body.list === 'issues' ? 'issueSources' : 'sources');
 const routes = {
   'GET /api/board': async (req, res) => {
-    try { send(res, 200, await board()); } catch (e) { send(res, 502, { error: e.message, code: e.code }); }
+    // wiki is config only (no GitLab call), added here rather than in build() so a change shows without a new sweep
+    // Each tab's vault is read from the config here too, so ticking a vault or changing a tab's vault shows at once.
+    try {
+      const d = await board();
+      const pipe = new Map(sources().map((s) => [s.key, s])), iss = new Map(issueSources().map((s) => [s.key, s]));
+      send(res, 200, { ...d, wiki: wikiView(),
+        tabs: d.tabs?.map((t) => ({ ...t, ...vaultOf(pipe.get(t.key) ?? t) })),
+        issueSources: d.issueSources?.map((s) => ({ ...s, ...vaultOf(iss.get(s.key) ?? s) })) });
+    } catch (e) { send(res, 502, { error: e.message, code: e.code, wiki: wikiView() }); }
   },
+  /* Wiki: the group holding the product vaults, which vaults to show, and their files (read-only) */
+  'PUT /api/wiki/group': async (req, res, body) => {
+    const input = String(body.path ?? '').trim();
+    const before = wikiCfg();
+    if (!input) {
+      writeConfig({ ...readConfig(), wiki: { group: null, vaults: [] } });
+      resetWiki();
+      return send(res, 200, { ok: true, wiki: wikiView() });
+    }
+    const tok = token().value;
+    if (!tok) return send(res, 400, { error: 'Add a token first.' });
+    const s = await resolveSource(input, tok);
+    if (s.error) return send(res, 400, s);
+    if (s.kind !== 'group') return send(res, 400, { error: 'Enter the group that holds the vault repos, not one repo.' });
+    const same = before.group?.id === s.id;
+    writeConfig({ ...readConfig(), wiki: { group: { id: s.id, path: s.path }, vaults: same ? before.vaults : [] } });
+    resetWiki();
+    send(res, 200, { ok: true, wiki: wikiView() });
+  },
+  'GET /api/wiki/projects': (req, res) => wikiRoute(res, async (get) => {
+    const projects = await wikiProjects(get);
+    send(res, 200, { group: wikiCfg().group, ticked: wikiCfg().vaults.map((v) => v.id), max: WIKI_MAX, projects });
+  }),
+  'PUT /api/wiki/vaults': (req, res, body) => wikiRoute(res, async (get) => {
+    const ids = [...new Set(Array.isArray(body.ids) ? body.ids : [])];
+    if (ids.length > WIKI_MAX) throw wikiErr(400, `Tick at most ${WIKI_MAX} vaults.`);
+    if (ids.some((id) => !Number.isInteger(id) || id <= 0)) throw wikiErr(400, 'Not a vault.');
+    let list = await wikiProjects(get);
+    if (ids.some((id) => !list.some((x) => x.id === id))) list = await wikiProjects(get, true); // a vault created since
+    const picked = ids.map((id) => list.find((x) => x.id === id));
+    if (picked.some((x) => !x)) throw wikiErr(400, 'Only repos of the wiki group can be ticked.');
+    writeConfig({ ...readConfig(), wiki: { ...wikiCfg(), vaults: picked.map((x) => ({ id: x.id, path: x.path, name: x.name })) } });
+    send(res, 200, { ok: true, wiki: wikiView() });
+  }),
+  'GET /api/wiki/tree': (req, res) => wikiRoute(res, async (get) => {
+    const v = await vault(get, wikiQuery(req).v);
+    send(res, 200, { ...await vaultTree(get, v), branch: v.branch, web_url: v.web_url });
+  }),
+  'GET /api/wiki/file': (req, res) => wikiRoute(res, async (get) => {
+    const { v, p } = wikiQuery(req);
+    if (!NOTE_EXT.test(p ?? '')) throw wikiErr(415, 'Only notes open here: open other files in GitLab.');
+    const { e } = await vaultFile(get, v, p);
+    send(res, 200, { path: e.p, sha: e.sha, text: (await vaultBlob(get, v, e.sha, NOTE_MAX)).toString('utf8') });
+  }),
+  // Images inside notes. The type comes from our own list, never from GitLab, and the response can't run anything:
+  // an HTML or SVG served from this origin could otherwise script the page that holds the user's GitLab rights.
+  'GET /api/wiki/raw': (req, res) => wikiRoute(res, async (get) => {
+    const { v, p } = wikiQuery(req);
+    const type = IMAGE_TYPES[(p ?? '').split('.').pop().toLowerCase()];
+    if (!type) throw wikiErr(415, 'Only images are served here.');
+    const { e } = await vaultFile(get, v, p);
+    const buf = await vaultBlob(get, v, e.sha, IMAGE_MAX);
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, max-age=600' }).end(buf);
+  }),
+  // One vault per call: the page runs a small pool over the ticked vaults (the tab's own vault first) and shows answers
+  // as they come. ref only becomes a search term inside a ticked vault; it never picks a project or a path to read.
+  'GET /api/wiki/for-issue': (req, res) => wikiRoute(res, async (get) => {
+    const u = new URL(req.url, 'http://x').searchParams;
+    const m = (u.get('ref') ?? '').match(/^([\w.-]+(?:\/[\w.-]+)*)#(\d+)$/);
+    if (!m || m[1].split('/').some((seg) => /^\.+$/.test(seg))) throw wikiErr(400, 'Not an issue reference.');
+    const v = await vault(get, Number(u.get('v')));
+    send(res, 200, { vault: v.id, notes: await issueNotes(get, v, m[1], m[2], u.get('names') === '1') });
+  }),
+  'GET /api/wiki/search': (req, res) => wikiRoute(res, async (get) => {
+    const { v, q } = wikiQuery(req);
+    const term = String(q ?? '').trim();
+    if (term.length < 2 || term.length > 100) throw wikiErr(400, 'Search for 2 to 100 characters.');
+    send(res, 200, await vaultSearch(get, await vault(get, v), term));
+  }),
   'GET /api/settings': async (req, res) => send(res, 200, await settingsView()),
   'POST /api/settings': async (req, res, body) => {
     const tok = String(body.token || '').trim();
@@ -750,7 +1013,9 @@ const routes = {
     const list = cfg.issueSources ?? [];
     const i = list.findIndex((s) => s.kind === body.kind && s.id === body.id);
     if (i < 0) return send(res, 404, { error: 'That issue source is no longer in Settings.' });
-    list[i] = { ...list[i], name, statuses, doneFrom, myLabels };
+    const vs = vaultSetting(body);
+    if (vs.error) return send(res, 400, vs);
+    list[i] = { ...list[i], name, statuses, doneFrom, myLabels, vault: vs.vault }; // vault undefined = auto (dropped on save)
     writeConfig({ ...cfg, issueSources: list });
     resetData();
     send(res, 200, { ok: true });
@@ -765,7 +1030,9 @@ const routes = {
     const list = cfg.sources ?? [];
     const i = list.findIndex((s) => s.kind === body.kind && s.id === body.id);
     if (i < 0) return send(res, 404, { error: 'That group is no longer in Settings.' });
-    list[i] = { ...list[i], name, ...t };
+    const vs = vaultSetting(body);
+    if (vs.error) return send(res, 400, vs);
+    list[i] = { ...list[i], name, ...t, vault: vs.vault }; // vault undefined = auto (dropped on save)
     writeConfig({ ...cfg, sources: list });
     resetData();
     send(res, 200, { ok: true });
@@ -853,7 +1120,7 @@ const routes = {
 const server = http.createServer(async (req, res) => {
   if (!LOCAL_HOSTS.includes(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
   const url = req.url.split('?')[0];
-  if (['/', '/issues', '/runners'].includes(url) && req.method === 'GET') { // one page; it shows Pipelines, My work or Runners by path
+  if (['/', '/issues', '/runners', '/wiki'].includes(url) && req.method === 'GET') { // one page; the path picks Pipelines, My work, Runners or Wiki
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(pageHtml());
   }
   const route = routes[`${req.method} ${url}`];

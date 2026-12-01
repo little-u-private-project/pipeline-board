@@ -1,8 +1,9 @@
 # Pipeline Board
 
-หน้าเว็บรวมงานจาก GitLab ไว้ที่เดียว รันบนเครื่องตัวเอง เปิดดูที่ http://localhost:8090 — มี 3 หน้า:
-**Pipelines** (สถานะ pipeline ล่าสุดของทุก repo แยกตาม environment), **My work** (issue ของเรา + comment + MR + สถานะบน DEV)
-และ **Runners** (runner ที่ใช้ร่วมกันทั้งหมด ตัวไหนว่าง ตัวไหนทำอะไรอยู่) กดปุ่ม **?** มุมขวาบนเพื่อดูคู่มือในแอป
+หน้าเว็บรวมงานจาก GitLab ไว้ที่เดียว รันบนเครื่องตัวเอง เปิดดูที่ http://localhost:8090 — มี 4 หน้า:
+**Pipelines** (สถานะ pipeline ล่าสุดของทุก repo แยกตาม environment), **My work** (issue ของเรา + comment + MR + สถานะบน DEV),
+**Runners** (runner ที่ใช้ร่วมกันทั้งหมด ตัวไหนว่าง ตัวไหนทำอะไรอยู่) และ **Wiki** (อ่าน vault ของแต่ละ product)
+กดปุ่ม **?** มุมขวาบนเพื่อดูคู่มือในแอป
 
 ## Pipelines (http://localhost:8090)
 
@@ -40,6 +41,23 @@
   แยกได้ว่า **runner ทำพัง** (runner system failure, stuck, API failure) หรือ **script ของ job เอง** fail — runner ที่พังเพราะตัวเอง 2 ครั้งขึ้นไปใน 24 ชม. ขึ้นป้าย Unhealthy
   การ์ด runner บอกจำนวนที่ fail ใน 24 ชม. + ครั้งล่าสุด คลิกเพื่อกรอง log เฉพาะตัวนั้น
 - ข้อจำกัด: busy / idle เห็นได้ทุกตัว แต่ว่ารัน job อะไรจะรู้เฉพาะ job ใน repo ที่อยู่บน board เพราะ GitLab ให้ดูรายการ job ของ runner เฉพาะ admin
+
+## Wiki (http://localhost:8090/wiki)
+
+- อ่าน vault ของทีม: repo ของโน้ต markdown หนึ่ง repo ต่อหนึ่ง product ที่อยู่รวมกันใน group เดียว (เช่น `<team>/product_wiki`)
+- ตั้ง group ใน ⚙ Settings → **Wiki** แล้วกด **Choose vaults…** ติ๊กตัวที่อยากเห็น (สูงสุด 30) — แต่ละตัวเป็นหนึ่งแท็บบนหน้า Wiki
+- ซ้ายเป็นไฟล์ของ vault เรียงตามชั้น (`index.md`, `01_raw`, `02_analysis`, `03_wiki`, …) blueprint / log ที่ขึ้นต้นด้วยวันที่เรียงใหม่สุดก่อน
+  — ไฟล์ระบบ (`.obsidian`, `.idea`, …), `templates/` และโฟลเดอร์รูป `*-attachments/` ซ่อนไว้ ติ๊ก **Show hidden** ด้านล่างเพื่อดู · ไฟล์ที่ไม่ใช่โน้ต (docx, sql) เปิดใน GitLab
+- ลิงก์ในโน้ตเปิดในแอป ทั้งลิงก์แบบ path (`../03_wiki/x.md`, โฟลเดอร์, `#หัวข้อ`) และ `[[ชื่อโน้ต]]` / `[[ชื่อโน้ต|ข้อความ]]` แบบ Obsidian · **Ctrl+คลิก** = เปิดใน GitLab
+  · ลิงก์สีแดงขีดจุด = หาไฟล์ไม่เจอ · รูปในโน้ตแสดงได้ · ปุ่ม Back ของ browser ใช้ย้อน และ URL ของแต่ละโน้ตแชร์ / bookmark ได้
+- ช่องค้นหา: พิมพ์ = กรองชื่อไฟล์ · **Enter** = ค้นข้อความในโน้ตทั้ง vault (GitLab ให้ผลสูงสุด 100 บรรทัด ถ้าชนเพดานจะบอกให้ค้นให้แคบลง)
+- แผนภาพ mermaid ยังแสดงเป็นโค้ด · อ่านอย่างเดียว ไม่แก้อะไรใน vault — token แบบ `read_api` ก็พอ
+- **ลิงก์กับหน้าอื่น:**
+  - ปุ่ม 📖 ข้าง ⚙ ของแท็บบน Pipelines / My work = เปิด vault ของแท็บนั้น (Ctrl+คลิก = เปิด repo vault ใน GitLab)
+    — แอปเดาจากชื่อให้ก่อน (แท็บ `nxt/tmn/tmnglobal` → `tmnglobal-vault`) เปลี่ยนได้ที่ ⚙ ของแท็บ → **Wiki vault** (Auto / เลือกเอง / None)
+  - แผงข้าง issue มีส่วน **Vault notes** = ไฟล์ issue + blueprint ใน vault ที่อ้างถึง issue นี้ (หาจาก URL ของ issue ในหัวไฟล์ `tracker_url` ค้นทุก vault ที่ติ๊ก
+    เริ่มจาก vault ของแท็บนั้น) · ป้าย "matched by file name" = เจอจากชื่อไฟล์ที่ขึ้นต้นด้วยเลข issue (ไม่มี URL ในไฟล์) · คลิก = เปิดในหน้า Wiki พร้อมปุ่ม **← Back to #เลข** กลับมาที่ issue
+  - โน้ตที่มี `tracker_url` ของ issue ที่อยู่บน My work จะมีปุ่ม **Open #เลข in My work**
 
 ## กระดิ่ง (Inbox) มุมขวาบน
 
@@ -82,7 +100,8 @@
 4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร (และบอกถ้าเป็นแบบอ่านอย่างเดียว)
 5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย — runner บนหน้า Runners มาจากรายการนี้ด้วย
 6. **Issues** — group / project ที่จะดึง issue มาไว้หน้า My work (แต่ละอันเป็นหนึ่งแท็บ)
-7. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`
+7. **Wiki** (ไม่บังคับ) — group ที่เก็บ vault ของแต่ละ product แล้ว **Choose vaults…** เลือกตัวที่จะแสดง
+8. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`
 
 ค่าตั้งทั้งหมด (รวม token) เก็บอยู่ในเครื่องที่ `~/.pipeline-board/config.json` เท่านั้น ไม่ถูกส่งไปที่ไหนนอกจาก GitLab ที่ตั้งไว้
 ข้อมูลล่าสุดของ board เก็บไว้ที่ `~/.pipeline-board/snapshot.json` เพื่อให้เปิดหน้าแล้วขึ้นทันที (แม้เพิ่งเปิดแอป) แล้วค่อยอัปเดตตามหลัง — ดูเวลา "updated" มุมขวาบนว่าข้อมูลล่าสุดเมื่อไร
@@ -93,6 +112,8 @@
 - รันจาก source: ต้องมี [Node.js](https://nodejs.org) 18+ แล้ว `node server.js --open`
   (Windows: `run-hidden.vbs` รันแบบไม่มีหน้าต่าง) ตั้ง `PORT=8091` เพื่อรันอีกตัวคู่กับตัวที่ใช้อยู่ตอนทดสอบ
 - Build โปรแกรมสำเร็จรูป: ต้องมี [Bun](https://bun.sh) (หรือ `npx bun`) แล้ว `bun build.js` → ได้ `dist/PipelineBoard-windows.zip` และ `dist/PipelineBoard-mac.zip`
-- ไฟล์: `server.js` (ดึงข้อมูล GitLab ผ่าน REST + GraphQL และ API ของหน้าเว็บ), `index.html` (หน้าเว็บทั้งหมด ทั้ง 3 หน้า), `app.js` (entry ของตัว build)
+- ไฟล์: `server.js` (ดึงข้อมูล GitLab ผ่าน REST + GraphQL และ API ของหน้าเว็บ), `index.html` (หน้าเว็บทั้งหมด ทั้ง 4 หน้า รวม markdown renderer ของหน้า Wiki), `app.js` (entry ของตัว build)
 - หน้าเว็บไม่รอ GitLab: server ตอบด้วยข้อมูลรอบล่าสุดทันทีแล้วดึงรอบใหม่เบื้องหลัง (มีแค่ตอนยังไม่เคยมีข้อมูลเลยที่ต้องรอ) และเก็บ jobs ของ pipeline ที่จบแล้วลง snapshot ทำให้รอบแรกหลังเปิดแอปเหลือ ~12 วินาทีจาก ~50
 - ภาระต่อ GitLab: board ทั้งหมดดึงรอบเดียวทุก 10 วินาทีไม่ว่าเปิดกี่แท็บ, issue และ To-Do ทุก 1 นาที, MR ที่ผูกกับ issue ของเราทุก 5 นาที, รายละเอียด runner ทุก 10 นาที — การเขียนเกิดเฉพาะตอนกดเองเท่านั้น
+- Wiki ไม่อยู่ในรอบ 10 วินาที: ดึงเฉพาะ vault ที่ติ๊กและเฉพาะตอนเปิดดู — รายชื่อ repo ใน group ทุก 1 ชม., เช็ค commit ล่าสุดของ vault ทุก 10 นาที (ดึงรายการไฟล์ใหม่เฉพาะเมื่อมี commit ใหม่), เนื้อไฟล์ cache ตาม blob sha (ไม่ดึงซ้ำ), ค้นหาเฉพาะตอนกด Enter, Vault notes ของ issue ค้น 2 ครั้งต่อ vault เมื่อเปิดแผงค้างไว้ครึ่งวินาที (ทีละ 4 vault, จำผลไว้ 10 นาที)
+- `/api/wiki/*` อ่านได้เฉพาะไฟล์ที่อยู่ในรายการไฟล์ของ vault ที่ติ๊กไว้ (ระบุด้วย project id + blob sha ไม่ใช่ path ที่หน้าเว็บส่งมา) และส่งรูปได้แค่ png/jpg/gif/webp
