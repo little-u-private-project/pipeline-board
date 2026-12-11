@@ -664,13 +664,14 @@ async function build() {
     // DEV: walk branch/MR/main pipelines newest-first, keeping those that ran the DEV deploy job (manual = never
     // triggered, so it doesn't count). The first is what DEV runs now; the rest are its history. Jobs are fetched a batch
     // at a time and finished pipelines' jobs are cached, so after the first sweep this costs about one request per project.
+    // A parallel:matrix job is named "deploy_dev: [$HOST, user]", one per matrix entry: any of them counts as the DEV deploy.
     if (dev) {
       const candidates = pipelines.filter((pl) => !TAG.test(pl.ref) && !envList.includes(column(pl.ref, envList)?.[0])); // release tags don't deploy DEV
       const deploys = [];
       for (let i = 0; deploys.length < HISTORY && i < candidates.length; i += HISTORY) {
         const batch = candidates.slice(i, i + HISTORY);
         const jobs = await Promise.all(batch.map((pl) => jobsOf(p.id, pl)));
-        batch.forEach((pl, k) => { if (jobs[k].some((j) => j.name === dev && j.status !== 'manual')) deploys.push(pl); });
+        batch.forEach((pl, k) => { if (jobs[k].some((j) => (j.name === dev || j.name.startsWith(`${dev}: [`)) && j.status !== 'manual')) deploys.push(pl); });
       }
       const [now, ...history] = await Promise.all(deploys.slice(0, HISTORY).map((pl) => labelled(p.id, pl)));
       if (now) row.cells.DEV = { ...now, history };
