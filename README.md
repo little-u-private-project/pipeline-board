@@ -97,7 +97,7 @@
 1. **GitLab address** — เช่น `https://gitlab.example.com`
 2. **Environment columns** (default ของทุกแท็บ) — prefix ของ tag เรียงตามลำดับการ deploy เช่น `staging, prod` แต่ละแท็บตั้งของตัวเองได้จาก ⚙ ข้างแท็บ
    (tag `staging-1.4.2` จะไปอยู่คอลัมน์ staging เวอร์ชัน 1.4.2)
-3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ทุก pipeline ที่รัน job นี้ (main, development, branch, MR) รวมอยู่ในคอลัมน์ DEV ช่องเดียว แสดงอันล่าสุด คลิกช่องเพื่อดู deploy ก่อนหน้า ปล่อยว่างจะได้คอลัมน์ main แทน
+3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ทุก pipeline ที่รัน job นี้ (main, development, branch, MR) รวมอยู่ในคอลัมน์ DEV ช่องเดียว แสดงอันล่าสุด คลิกช่องเพื่อดู deploy ก่อนหน้า ใส่หลายชื่อได้โดยคั่นด้วย comma (เช่น `deploy_dev, deploy-dev`) job แบบ `parallel: matrix` (`deploy_dev: [...]`) นับรวมให้เอง ปล่อยว่างจะได้คอลัมน์ main แทน (ใช้ default branch ของแต่ละ repo ไม่จำเป็นต้องชื่อ main)
 4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร (และบอกถ้าเป็นแบบอ่านอย่างเดียว)
 5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย — runner บนหน้า Runners มาจากรายการนี้ด้วย
 6. **Issues** — group / project ที่จะดึง issue มาไว้หน้า My work (แต่ละอันเป็นหนึ่งแท็บ)

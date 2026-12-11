@@ -56,6 +56,9 @@ function tabOf(src) {
   return { envs: envList, devJob: dev, columns: [dev ? 'DEV' : 'main', ...envList],
     copy: { env: src.copyEnv || copy().env, format: src.copyFormat || copy().format } };
 }
+// The DEV deploy job: one name, or several separated by commas (teams name it differently). A parallel:matrix job counts
+// too: GitLab names each matrix entry "deploy_dev: [$HOST, user]".
+const isDevJob = (names, job) => names.split(',').some((n) => (n = n.trim()) && (job === n || job.startsWith(`${n}: [`)));
 const allEnvs = () => [...new Set([...envs(), ...sources().flatMap((s) => s.envs ?? [])])];
 const noGitlab = () => Object.assign(new Error('Set your GitLab address in Settings first.'), { code: 'NO_GITLAB' });
 
@@ -156,15 +159,19 @@ async function resolveSource(input, tok) {
   }
 }
 
-// "main" -> main column; "<env>-<version>" (version starts with a digit) -> that env's column. Some teams put a short repo
+// The repo's default branch (main, master, develop...) -> main column; "<env>-<version>" (version starts with a digit) -> that env's column. Some teams put a short repo
 // name first ("auth-preprod-1.0.37" = env preprod), so the env may also follow other segments. The longest matching env wins,
 // so "qa-sit-0.1.15" lands in qa-sit when both sit and qa-sit are columns. Envs are validated as [a-z0-9_-], so no escaping.
-function column(ref, envList = envs()) {
-  if (ref === 'main') return ['main', null];
+function column(ref, envList = envs(), main = 'main') {
+  if (ref === main) return ['main', null];
   const lower = ref.toLowerCase();
   const env = envList.filter((e) => new RegExp(`(^|-)${e.toLowerCase()}-\\d`).test(lower)).sort((a, b) => b.length - a.length)[0];
   return env ? [env, ref.slice(lower.lastIndexOf(`${env.toLowerCase()}-`) + env.length + 1)] : null;
 }
+
+// Each repo's default branch, from the repo list (refreshed every sweep); 'main' until it is known.
+const mainBranch = new Map();
+const mainOf = (projectId) => mainBranch.get(projectId) || 'main';
 
 // Jobs of a finished pipeline never change, so they are reused until the pipeline's updated_at moves (e.g. a retry).
 let jobsCache = new Map();
@@ -177,7 +184,7 @@ async function fallback(get, projectId, col, envList) {
   const hit = fallbackCache.get(key);
   if (hit && Date.now() - hit.at < FALLBACK_MS) return hit.pl;
   try {
-    let ref = col;
+    let ref = mainOf(projectId);
     if (col !== 'main') {
       const tags = await get(`/projects/${projectId}/repository/tags?order_by=version&sort=desc&search=${encodeURIComponent(`${col}-`)}&per_page=20`);
       ref = tags.find((t) => column(t.name, envList)?.[0] === col)?.name; // "sit-" also finds qa-sit tags: keep this column's own
@@ -220,7 +227,7 @@ async function branchOf(get, projectId, ref, sha) {
       const pl = (await get(`/projects/${projectId}/pipelines?sha=${sha}&per_page=20`)).find((p) => !isTag(p.ref));
       if (pl) return branchOf(get, projectId, pl.ref, sha);
       const refs = await get(`/projects/${projectId}/repository/commits/${sha}/refs?type=branch&per_page=100`);
-      return (refs.find((r) => r.name !== 'main') ?? refs[0])?.name ?? null; // ponytail: main also holds every merged commit, so a named branch is the likelier source
+      return (refs.find((r) => r.name !== mainOf(projectId)) ?? refs[0])?.name ?? null; // ponytail: the default branch also holds every merged commit, so a named branch is the likelier source
     })().catch(() => { tagBranch.delete(key); return null; }));
   }
   return tagBranch.get(key);
@@ -237,16 +244,18 @@ async function listProjects(get) {
         if (!p.archived) byId.set(p.id, p);
         return;
       }
-      for (let page = 1; page <= 20; page++) { // 20 × 100 repos per group is plenty
+      for (let page = 1; ; page++) { // 20 × 100 repos per group is plenty; past that, say so rather than drop repos silently
         const batch = await get(`/groups/${s.id}/projects?include_subgroups=true&archived=false&simple=true&per_page=100&page=${page}`);
         batch.forEach((p) => byId.set(p.id, p));
         if (batch.length < 100) break;
+        if (page === 20) { warnings.push(`Group ${s.path} has over 2 000 repos: only the first 2 000 are shown.`); break; }
       }
     } catch (e) {
       if (e.code === 'TOKEN_REJECTED' || e.code === 'OFFLINE') throw e;
       warnings.push(`Cannot read ${s.kind} ${s.path} (${e.status === 404 ? 'not found or no access' : e.message}).`);
     }
   }));
+  byId.forEach((p) => mainBranch.set(p.id, p.default_branch));
   const projects = [...byId.values()].filter((p) => !isHidden(p));
   // Each repo sits in one tab: the source that lists it by itself, else the deepest group holding it.
   const srcs = sources();
@@ -283,8 +292,16 @@ async function openIssues(get) {
     .filter((t) => t.key && ['mentioned', 'directly_addressed'].includes(t.action) && t.state === 'opened' && srcOf(t.project))
     .map((t) => t.key));
 
-  // Lists that must be complete are paged; 10 × 100 open issues per filter is plenty.
-  const every = async (p) => { const out = []; for (let n = 1; n <= 10; n++) { const b = await get(`${p}&page=${n}`); out.push(...b); if (b.length < 100) break; } return out; };
+  // Lists that must be complete are paged; 10 × 100 open issues per filter is plenty, and hitting it is reported, never silent.
+  const every = async (p) => {
+    const out = [];
+    for (let n = 1; ; n++) {
+      const b = await get(`${p}&page=${n}`);
+      out.push(...b);
+      if (b.length < 100) return out;
+      if (n === 10) { warnings.push(`Over 1 000 open issues in ${p.split('/issues?')[0]}: only the 1 000 latest updated are listed.`); return out; }
+    }
+  };
   await Promise.all(srcs.map(async (s) => {
     const base = `/${s.kind}s/${s.id}/issues?${q}`;
     try {
@@ -652,33 +669,32 @@ async function build() {
     for (const pl of pipelines) { // newest first, so the first hit per column wins
       if (ACTIVE.includes(pl.status)) running.push(labelled(p.id, pl, { project: p.label, created_at: pl.created_at }));
       else if (Date.now() - Date.parse(pl.updated_at) < RECENT_MS) finished.push(labelled(p.id, pl, { project: p.label }));
-      const col = column(pl.ref, envList);
+      const col = column(pl.ref, envList, mainOf(p.id));
       if (col && !picks[col[0]]) picks[col[0]] = withJobs(p.id, pl, { version: col[1] });
     }
     for (const c of cols) {
       if (c === 'DEV' || picks[c]) continue;
       const pl = await fallback(get, p.id, c, envList);
-      if (pl) picks[c] = withJobs(p.id, pl, { version: column(pl.ref, envList)?.[1] ?? null });
+      if (pl) picks[c] = withJobs(p.id, pl, { version: column(pl.ref, envList, mainOf(p.id))?.[1] ?? null });
     }
     for (const [c, pick] of Object.entries(picks)) row.cells[c] = await pick;
     // DEV: walk branch/MR/main pipelines newest-first, keeping those that ran the DEV deploy job (manual = never
     // triggered, so it doesn't count). The first is what DEV runs now; the rest are its history. Jobs are fetched a batch
     // at a time and finished pipelines' jobs are cached, so after the first sweep this costs about one request per project.
-    // A parallel:matrix job is named "deploy_dev: [$HOST, user]", one per matrix entry: any of them counts as the DEV deploy.
     if (dev) {
       const candidates = pipelines.filter((pl) => !TAG.test(pl.ref) && !envList.includes(column(pl.ref, envList)?.[0])); // release tags don't deploy DEV
       const deploys = [];
       for (let i = 0; deploys.length < HISTORY && i < candidates.length; i += HISTORY) {
         const batch = candidates.slice(i, i + HISTORY);
         const jobs = await Promise.all(batch.map((pl) => jobsOf(p.id, pl)));
-        batch.forEach((pl, k) => { if (jobs[k].some((j) => (j.name === dev || j.name.startsWith(`${dev}: [`)) && j.status !== 'manual')) deploys.push(pl); });
+        batch.forEach((pl, k) => { if (jobs[k].some((j) => isDevJob(dev, j.name) && j.status !== 'manual')) deploys.push(pl); });
       }
       const [now, ...history] = await Promise.all(deploys.slice(0, HISTORY).map((pl) => labelled(p.id, pl)));
       if (now) row.cells.DEV = { ...now, history };
-      // A repo whose pipelines deploy under another job name still shows its latest main pipeline rather than nothing.
+      // A repo whose pipelines deploy under another job name still shows its default branch's latest pipeline rather than nothing.
       else {
         const main = row.cells.main ?? await fallback(get, p.id, 'main', envList).then((pl) => pl && withJobs(p.id, pl, {}));
-        if (main) row.cells.DEV = { ...main, version: 'main' };
+        if (main) row.cells.DEV = { ...main, version: mainOf(p.id) };
       }
       delete row.cells.main;
     }
@@ -806,7 +822,7 @@ function tabSettings(body, fallbackEnvs = []) {
     return { error: 'Environments are tag prefixes like staging, prod or team-uat (letters, digits, - or _).' };
   }
   const job = String(body.devJob ?? '').trim();
-  if (job && !/^[\w .:/-]{1,100}$/.test(job)) return { error: 'That is not a valid job name.' };
+  if (job && !/^[\w .:/,-]{1,300}$/.test(job)) return { error: 'That is not a valid job name (several: separate them with commas).' };
   const copyEnv = String(body.copyEnv ?? '').trim(), copyFormat = String(body.copyFormat ?? '').trim();
   if (copyEnv && ![...envList, ...(envList.length ? [] : fallbackEnvs)].includes(copyEnv)) return { error: `Copy column "${copyEnv}" is not one of the environment columns.` };
   if (copyFormat.length > 200) return { error: 'The copy format is too long.' };
