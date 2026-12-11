@@ -264,7 +264,7 @@ async function listProjects(get) {
 
 // Open issues of every issue source, each tagged with its source (`src`) and why it is yours (`why`, empty = not
 // yours): assigned to you, carrying one of that source's "my labels", an @mention still pending in your GitLab To-Do
-// list, or pinned here. Also fetched: the 100 latest updated (Everyone) and the unassigned ones (No owner), so nothing
+// list, or pinned here. Also fetched: every open issue (Everyone) and the unassigned ones (No owner), so nothing
 // slips between people. Never throws (the board must not fail over issues): a source that fails becomes a warning.
 let issueCache = { at: 0, data: null };
 async function openIssues(get) {
@@ -289,7 +289,7 @@ async function openIssues(get) {
     const base = `/${s.kind}s/${s.id}/issues?${q}`;
     try {
       (await Promise.all([
-        get(base),
+        every(base), // all open issues: one page (100 latest) hid older ones still in TODO etc.
         every(`${base}&assignee_id=None`),
         ...(me ? [every(`${base}&assignee_username=${encodeURIComponent(me.username)}`)] : []),
         ...s.myLabels.map((l) => every(`${base}&labels=${encodeURIComponent(l)}`)),
