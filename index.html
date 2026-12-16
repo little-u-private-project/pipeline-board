@@ -323,9 +323,9 @@
   .s-status.bad { border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
   .s-label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
   .s-row { display: flex; gap: 6px; }
-  .s-row input { flex: 1; font: inherit; font-family: ui-monospace, Consolas, monospace; color: var(--text); background: var(--panel-2);
+  .s-row input, .s-list input { flex: 1; font: inherit; font-family: ui-monospace, Consolas, monospace; color: var(--text); background: var(--panel-2);
                  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
-  .s-row input:focus { border-color: var(--running); box-shadow: 0 0 0 3px var(--ring); }
+  .s-row input:focus, .s-list input:focus { border-color: var(--running); box-shadow: 0 0 0 3px var(--ring); }
   .s-help { color: var(--muted); font-size: 12px; margin: 8px 0 12px; }
   .s-help a { color: var(--running); }
   code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
@@ -354,6 +354,8 @@
   .kind.project { background: var(--manual-bg); color: var(--manual); }
   .rm { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
   .rm:hover { background: var(--failed-bg); color: var(--failed); }
+  .ed { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+  .ed:hover { background: var(--hover); color: var(--text); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .chips:empty::before { content: 'Nothing hidden.'; color: var(--faint); font-size: 12px; }
   .chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; border: 1px solid var(--line);
@@ -2912,6 +2914,7 @@ const settings = (() => {
   function drawSources(list, p = 'src') {
     $(`${p}List`).innerHTML = list.length ? list.map((s) =>
       `<li><span class="kind ${esc(s.kind)}">${esc(s.kind)}</span><span>${esc(s.path)}</span>` +
+      `<button type="button" class="ed" data-kind="${esc(s.kind)}" data-id="${esc(s.id)}" data-path="${esc(s.path)}" title="Change the path (repo moved) — keeps this tab's settings" aria-label="Edit ${esc(s.path)}">✎</button>` +
       `<button type="button" class="rm" data-kind="${esc(s.kind)}" data-id="${esc(s.id)}" title="Remove ${esc(s.path)}" aria-label="Remove ${esc(s.path)}">×</button></li>`).join('')
       : `<li><span class="s-help" style="margin:0">${p === 'iss' ? 'No issue sources — the issues list stays hidden.' : 'No repositories yet — add a group or a project below.'}</span></li>`;
   }
@@ -2933,6 +2936,35 @@ const settings = (() => {
       toast(`Added ${r.added.kind} ${r.added.path}`, 'good');
       tick();
     } finally { $(`${p}Add`).disabled = false; }
+  }
+  // ✎ turns the path into an input: Enter saves (same check as Add), Esc or leaving the field puts the row back.
+  function editSource(p, b) {
+    const li = b.closest('li'), span = li.querySelector('span:nth-child(2)');
+    const input = Object.assign(document.createElement('input'), { value: b.dataset.path, type: 'text', spellcheck: false });
+    input.setAttribute('aria-label', `New path for ${b.dataset.path}`);
+    span.replaceWith(input);
+    b.hidden = true;
+    input.focus(); input.select();
+    let busy = false;
+    const restore = () => { if (!busy) { input.replaceWith(span); b.hidden = false; } };
+    input.addEventListener('blur', restore);
+    input.addEventListener('keydown', async (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); input.blur(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const value = input.value.trim();
+      if (!value || value === b.dataset.path) return input.blur();
+      busy = true; input.disabled = true;
+      note(`${p}Msg`, '', '');
+      const r = await api('PUT', '/api/sources', { kind: b.dataset.kind, id: +b.dataset.id, path: value, list: listOf(p) });
+      busy = false;
+      if (!r.ok) { input.disabled = false; input.focus(); note(`${p}Msg`, 'bad', r.error); return; }
+      const oldKey = `${b.dataset.kind}:${b.dataset.id}`, newKey = `${r.changed.kind}:${r.changed.id}`;
+      for (const k of ['pipeTab', 'issSrc']) if (store.get(k) === oldKey) store.set(k, newKey); // stay on the same tab
+      drawSources(r.sources, p);
+      toast(`Now ${r.changed.kind} ${r.changed.path} — tab settings kept`, 'good');
+      tick();
+    });
   }
   async function saveHidden(list, message) {
     const r = await api('PUT', '/api/hidden', { hidden: list });
@@ -2960,6 +2992,8 @@ const settings = (() => {
     $(`${p}Add`).addEventListener('click', () => addSource(p));
     $(`${p}Input`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSource(p); } });
     $(`${p}List`).addEventListener('click', async (e) => {
+      const ed = e.target.closest('.ed');
+      if (ed) return editSource(p, ed);
       const b = e.target.closest('.rm');
       if (!b) return;
       const r = await api('DELETE', '/api/sources', { kind: b.dataset.kind, id: +b.dataset.id, list: listOf(p) });

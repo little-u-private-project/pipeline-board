@@ -99,7 +99,7 @@
    (tag `staging-1.4.2` จะไปอยู่คอลัมน์ staging เวอร์ชัน 1.4.2)
 3. **DEV deploy job** — ชื่อ job ที่ deploy ขึ้น DEV (เช่น `deploy_dev`) ทุก pipeline ที่รัน job นี้ (main, development, branch, MR) รวมอยู่ในคอลัมน์ DEV ช่องเดียว แสดงอันล่าสุด คลิกช่องเพื่อดู deploy ก่อนหน้า ใส่หลายชื่อได้โดยคั่นด้วย comma (เช่น `deploy_dev, deploy-dev`) job แบบ `parallel: matrix` (`deploy_dev: [...]`) นับรวมให้เอง ปล่อยว่างจะได้คอลัมน์ main แทน (ใช้ default branch ของแต่ละ repo ไม่จำเป็นต้องชื่อ main)
 4. **Token** — วาง token แล้วกด **Check & save** ถ้าสิทธิ์ไม่พอจะบอกว่าขาด scope อะไร (และบอกถ้าเป็นแบบอ่านอย่างเดียว)
-5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย — runner บนหน้า Runners มาจากรายการนี้ด้วย
+5. **Repositories** — เพิ่ม group (ได้ทุก repo ข้างใน) หรือ project เดี่ยว วาง path หรือ URL ของ GitLab ได้เลย — runner บนหน้า Runners มาจากรายการนี้ด้วย · repo ย้ายที่: กด ✎ แล้วใส่ path ใหม่ ค่าของแท็บ (ชื่อ, env columns, DEV job, copy, vault) ยังอยู่ครบ
 6. **Issues** — group / project ที่จะดึง issue มาไว้หน้า My work (แต่ละอันเป็นหนึ่งแท็บ)
 7. **Wiki** (ไม่บังคับ) — group ที่เก็บ vault ของแต่ละ product แล้ว **Choose vaults…** เลือกตัวที่จะแสดง
 8. **Hidden repos** — ซ่อน repo ที่ไม่ใช้ ใช้ `*` แทนอะไรก็ได้ เช่น `*legacy*`

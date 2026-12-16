@@ -984,6 +984,22 @@ const routes = {
     resetData();
     send(res, 200, { ok: true, added: s, sources: [...list, s] });
   },
+  // Point an entry at another group/project (the repo moved) and keep its tab settings: name, columns, DEV job, copy, vault.
+  'PUT /api/sources': async (req, res, body) => {
+    const tok = token().value;
+    if (!tok) return send(res, 400, { error: 'Add a token first.' });
+    const s = await resolveSource(body.path, tok);
+    if (s.error) return send(res, 400, s);
+    const key = listKey(body);
+    const list = readConfig()[key] ?? [];
+    const at = list.findIndex((x) => x.kind === body.kind && x.id === body.id);
+    if (at < 0) return send(res, 404, { error: 'That entry is no longer on the list.' });
+    if (list.some((x, i) => i !== at && x.kind === s.kind && x.id === s.id)) return send(res, 400, { error: `${s.path} is already on the list.` });
+    list[at] = { ...list[at], ...s };
+    writeConfig({ ...readConfig(), [key]: list });
+    resetData();
+    send(res, 200, { ok: true, changed: s, sources: list });
+  },
   'DELETE /api/sources': async (req, res, body) => {
     const key = listKey(body);
     const list = (readConfig()[key] ?? []).filter((x) => !(x.kind === body.kind && x.id === body.id));
