@@ -418,13 +418,19 @@
   .task-panel { margin-bottom: 18px; }
   .task-add { display: flex; gap: 8px; align-items: center; padding: 8px; }
   .task-add #taskText { flex: 1; min-width: 0; }
-  .task-add input, .task input[type="date"] { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 8px; }
+  .task-add input, .dbox .dtext { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 8px; }
+  /* A date shown as dd/mm/yyyy: the native box follows the browser's language, so it sits invisible on top and only opens the picker */
+  .dbox { position: relative; display: inline-block; }
+  .dbox .dtext { display: inline-block; min-width: 92px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dbox .dtext.ph { color: var(--faint); }
+  .dbox input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
   .task { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 26px; gap: 8px; align-items: center; padding: 4px 8px 4px 12px; border-top: 1px solid var(--line); }
   .task .tt-in { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; }
   .task .tt-in:hover, .task .tt-in:focus { border-color: var(--line-strong); background: var(--panel-2); }
-  .task input[type="date"] { padding: 2px 6px; font-size: 12px; color: var(--muted); }
-  .task.soon input[type="date"] { color: var(--pending); font-weight: 600; }
-  .task.late input[type="date"] { color: var(--failed); font-weight: 600; }
+  .task .dtext { padding: 2px 6px; font-size: 12px; color: var(--muted); }
+  .task .dtext.ph { color: var(--faint); }
+  .task.soon .dtext { color: var(--pending); font-weight: 600; }
+  .task.late .dtext { color: var(--failed); font-weight: 600; }
   .task.done .tt-in { color: var(--faint); text-decoration: line-through; }
   .task .del { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 16px; border-radius: 6px; }
   .task .del:hover { color: var(--failed); background: var(--hover); }
@@ -499,7 +505,7 @@
   .inbox { position: fixed; z-index: 35; width: min(420px, calc(100vw - 24px)); max-height: min(620px, calc(100vh - 80px));
            display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px;
            box-shadow: var(--shadow); animation: pop .2s var(--ease-out); transform-origin: top right; }
-  .inbox[hidden] { display: none; }
+  .inbox[hidden], #ibAll[hidden] { display: none; } /* .btn sets display, which would beat [hidden] */
   .ib-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
   .ib-head b { font-size: 14px; }
   .ib-sub { color: var(--muted); font-size: 12px; flex: 1; }
@@ -517,7 +523,7 @@
   .ib-ic.mention { background: var(--manual-bg); color: var(--manual); }
   .ib-ic.review { background: var(--success-bg); color: var(--success); }
   .ib-ic.fail { background: var(--failed-bg); color: var(--failed); }
-  .ib-ic.warn, .ib-ic.status { background: var(--pending-bg); color: var(--pending); }
+  .ib-ic.warn, .ib-ic.status, .ib-ic.task { background: var(--pending-bg); color: var(--pending); }
   .ib-line { min-width: 0; color: var(--muted); }
   .ib-line b { color: var(--text); font-weight: 600; }
   .ib-when { color: var(--faint); font-size: 12px; white-space: nowrap; }
@@ -765,7 +771,7 @@
     <div class="iss-panel task-panel">
       <form class="task-add" id="taskAdd">
         <input id="taskText" maxlength="1000" placeholder="Add a task that isn't an issue, e.g. what someone asked on LINE…" aria-label="New task">
-        <input type="date" id="taskDue" aria-label="Due date (optional)" title="Due date (optional)">
+        <span class="dbox"><span class="dtext ph">dd/mm/yyyy</span><input type="date" id="taskDue" aria-label="Due date (optional)" title="Due date (optional)"></span>
         <button class="btn primary sm">Add</button>
       </form>
       <div id="tasks"></div>
@@ -1018,7 +1024,7 @@
     <h4>หน้า My work</h4>
     <ul>
       <li>แท็บ <b>Mine</b> = assign ให้เรา / ติด label ของเรา / มีคน @mention / เราปักหมุดเอง (📌) · <b>No owner</b> = ยังไม่มีเจ้าของ · <b>Everyone</b> = ทั้งหมด</li>
-      <li><b>My tasks</b> (บนสุด) = งานที่เราเพิ่มเอง ไม่ต้องมี issue · ใส่ due หรือไม่ใส่ก็ได้ · แก้ในแถวได้เลย ติ๊กเมื่อเสร็จ · เก็บในเครื่องนี้ ไม่ขึ้น GitLab</li>
+      <li><b>My tasks</b> (บนสุด) = งานที่เราเพิ่มเอง ไม่ต้องมี issue · ใส่ due หรือไม่ใส่ก็ได้ · แก้ในแถวได้เลย ติ๊กเมื่อเสร็จ · เก็บในเครื่องนี้ ไม่ขึ้น GitLab · งานที่มี due จะเด้งในกระดิ่งก่อนถึง 1 วัน, วันที่ถึง และเมื่อเลยกำหนด</li>
       <li>จัดกลุ่มตาม label สถานะ (ตั้งได้ที่ ⚙ ข้างแท็บโปรเจค) · กดชิปสถานะด้านบนเพื่อกรอง · dropdown ขวาของหัวกลุ่ม = เรียงกลุ่มนั้นตาม due date / เลข issue / เวลาที่เข้าสถานะนี้ / เวลาอัปเดต</li>
       <li><b>คลิก issue</b> = เปิดแผงด้านขวา: comment (เป็น thread, เลือก Oldest / Newest first ได้), MR ที่ผูกไว้, สถานะ, label · <b>Ctrl+คลิก</b> = เปิดใน GitLab</li>
       <li><span class="dev on">on DEV</span> = MR ของ issue นี้อยู่บน DEV ตอนนี้ · <span class="dev gone">was on DEV</span> = เคยขึ้น แต่โดน branch อื่น deploy ทับแล้ว</li>
@@ -1454,7 +1460,7 @@ function renderFailLog(d, rs) {
       const head = day !== lastDay ? `<div class="fl-day">${day}</div>` : '';
       lastDay = day;
       return `${head}<a class="fl-row" href="${esc(f.url)}" target="_blank" title="Open the job log">` +
-        `<span class="fl-time" title="${esc(t.toLocaleString())}">${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>` +
+        `<span class="fl-time" title="${esc(t.toLocaleString('en-GB'))}">${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>` +
         `<span><b>${esc(nameOf(f))}</b></span>` +
         `<span class="fl-job"><b>${esc(f.project)}</b> <small>${esc(f.job)} · ${esc(f.ref)}</small></span>` +
         `<span class="fwhy ${k}" title="GitLab failure reason: ${esc(f.reason)}"><i>${KIND[k]}</i>${esc(reasonText(f.reason))}</span>` +
@@ -1685,7 +1691,7 @@ function renderIssues(all) {
       (next ? `<button type="button" class="suggest" data-key="${esc(i.key)}" data-to="${esc(next)}" title="A linked MR is on DEV — move this issue to ${esc(next)}">→ ${esc(next)}</button>` : '') +
       `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map((l) => lbl(l)).join('')}</span></span>` +
       `${dueHtml(i.due, isDone(i))}<span class="ms">${i.milestone ? `⚑ ${esc(i.milestone)}` : ''}</span><span class="who">${i.assignees.slice(0, 3).map(avatar).join('')}</span>` +
-      (g.at ? `<span class="when" title="In ${esc(g.name)} since ${since ? esc(new Date(since).toLocaleString()) : '… (loading)'}">${since ? ago(since).replace(' ago', '') : '…'}</span>`
+      (g.at ? `<span class="when" title="In ${esc(g.name)} since ${since ? esc(new Date(since).toLocaleString('en-GB')) : '… (loading)'}">${since ? ago(since).replace(' ago', '') : '…'}</span>`
         : `<span class="when" title="Updated">${ago(i.updated_at).replace(' ago', '')}</span>`) +
       `<button type="button" class="pin${pinned ? ' on' : ''}" data-key="${esc(i.key)}" aria-pressed="${pinned}" title="${pinned ? 'Unpin' : 'Pin to Mine'}" aria-label="${pinned ? 'Unpin' : 'Pin'} #${esc(i.iid)}">` +
       `<svg width="14" height="14" viewBox="0 0 24 24" fill="${pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${pinPath}"/></svg></button></div>`;
@@ -1892,6 +1898,16 @@ $('board').addEventListener('click', (e) => {
 // Kept in ~/.pipeline-board/todos.json by the server, never in GitLab. Open ones by due date (undated last), then oldest
 // first; done ones fold away under "Done". Each edit saves that one task.
 // ponytail: plain text only (no links, no issue link, no per-project tab); add those when the list outgrows that.
+const dmy = (d) => (d ? d.split('-').reverse().join('/') : ''); // 2026-12-17 -> 17/12/2026
+const dateBox = (v, attrs) => `<span class="dbox"><span class="dtext${v ? '' : ' ph'}">${v ? dmy(v) : 'dd/mm/yyyy'}</span>` +
+  `<input type="date" value="${esc(v ?? '')}" ${attrs}></span>`;
+document.addEventListener('click', (e) => { if (e.target.matches('.dbox input')) try { e.target.showPicker(); } catch {} });
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('.dbox input')) return;
+  const t = e.target.previousElementSibling, v = e.target.value;
+  t.textContent = v ? dmy(v) : 'dd/mm/yyyy';
+  t.classList.toggle('ph', !v);
+});
 const tasks = (() => {
   let list = [], showDone = false;
   const save = (t) => jsonApi('PUT', '/api/todos', { todo: t }).then((r) => { if (!r.ok) toast(r.error, 'bad', 6000); });
@@ -1900,13 +1916,14 @@ const tasks = (() => {
     return `<div class="task${t.done ? ' done' : d != null && d < 0 ? ' late' : d != null && d <= 2 ? ' soon' : ''}" data-id="${esc(t.id)}">` +
       `<input type="checkbox" data-f="done"${t.done ? ' checked' : ''} aria-label="Done">` +
       `<input class="tt-in" data-f="text" value="${esc(t.text)}" maxlength="1000" aria-label="Task" title="${esc(t.text)}">` +
-      `<input type="date" data-f="due" value="${esc(t.due ?? '')}" aria-label="Due date"${d != null && d < 0 ? ` title="${-d}d overdue"` : ''}>` +
+      dateBox(t.due, `data-f="due" aria-label="Due date"${d != null && d < 0 ? ` title="${-d}d overdue"` : ''}`) +
       `<button type="button" class="del" data-del title="Delete" aria-label="Delete task">×</button></div>`;
   };
   function render() {
     const open = list.filter((t) => !t.done).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.at.localeCompare(b.at));
     const done = list.filter((t) => t.done).sort((a, b) => b.done.localeCompare(a.done));
     $('ntask').textContent = open.length;
+    inbox.refresh(); // a due date or a tick changes what the bell shows
     $('tasks').innerHTML = open.map(row).join('') +
       (done.length ? `<button type="button" class="task-done" data-toggle>${showDone ? '▾' : '▸'} Done (${done.length})</button>${showDone ? done.map(row).join('') : ''}` : '');
   }
@@ -1918,6 +1935,7 @@ const tasks = (() => {
     const t = { id: crypto.randomUUID(), text, due: $('taskDue').value || null, done: null, at: new Date().toISOString() };
     list.push(t);
     $('taskText').value = $('taskDue').value = '';
+    $('taskDue').dispatchEvent(new Event('input', { bubbles: true })); // back to the dd/mm/yyyy placeholder
     render();
     save(t);
   });
@@ -1941,7 +1959,10 @@ const tasks = (() => {
     jsonApi('PUT', '/api/todos', { remove: t.id }).then((r) => { if (!r.ok) toast(r.error, 'bad', 6000); });
   });
   fetch('/api/todos').then((r) => r.json()).then((r) => { list = r.todos ?? []; render(); }).catch(() => {});
-  return { render };
+  return {
+    list: () => list,
+    finish(id) { const t = list.find((x) => x.id === id); if (!t || t.done) return; t.done = new Date().toISOString(); render(); save(t); },
+  };
 })();
 
 /* ---------- Drawer: click (or Enter) on a cell pins its details ---------- */
@@ -2165,7 +2186,7 @@ const drawer = (() => {
     $('dBody').innerHTML =
       `<a class="btn" href="${esc(failedJob?.web_url || x.web_url)}" target="_blank">${failedJob ? `Open failed job (${esc(failedJob.stage)})` : 'Open pipeline'} ↗</a>` +
       `<dl><dt>${x.version && col !== 'DEV' ? 'Version' : 'Ref'}</dt><dd>${esc(x.version || x.ref)}</dd>` +
-      `<dt>Branch</dt><dd>${branchLink(x)}</dd><dt>Commit</dt><dd>${commitLink(x)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString())}</dd>` +
+      `<dt>Branch</dt><dd>${branchLink(x)}</dd><dt>Commit</dt><dd>${commitLink(x)}</dd><dt>Updated</dt><dd>${ago(x.updated_at)} · ${esc(new Date(x.updated_at).toLocaleString('en-GB'))}</dd>` +
       `<dt>Triggered by</dt><dd>${esc(x.user || '—')}</dd><dt>Pipeline</dt><dd><a href="${esc(x.web_url)}" target="_blank">#${esc(x.id)} ↗</a></dd></dl>` +
       `<h2>Jobs</h2>${jobList(x.jobs)}${history}`;
   };
@@ -2251,6 +2272,7 @@ const inbox = (() => {
     warn: svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>'),
     status: svg('<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>'),
     other: svg('<circle cx="12" cy="12" r="3"/>'),
+    task: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   };
   // action -> [icon/colour, what happened]; "who" = the To-Do's author did it, else it is the headline itself.
   const ACTION = {
@@ -2299,8 +2321,19 @@ const inbox = (() => {
     });
     const local = events.map((e) => ({ ...e, cls: 'status', line: `<b>Status</b> ${esc(e.from || 'No status')} → <b>${esc(e.to || 'No status')}</b>`,
       plain: `Status → ${e.to || 'No status'}`, body: '' }));
-    return [...todos, ...local].sort((a, b) => b.at.localeCompare(a.at));
+    return [...todos, ...local, ...taskItems()].sort((a, b) => b.at.localeCompare(a.at));
   };
+  // My tasks with a due date ring the bell the day before, on the day, and once overdue. Each step is its own item
+  // (new again, desktop alert again), dated from the start of that day; ticking the task done clears it.
+  const taskItems = () => tasks.list().filter((t) => t.due && !t.done).flatMap((t) => {
+    const d = daysTo(t.due);
+    if (d > 1) return [];
+    const step = d === 1 ? -1 : d === 0 ? 0 : 1, day = new Date(`${t.due}T00:00`);
+    day.setDate(day.getDate() + step);
+    const what = d === 1 ? 'Due tomorrow' : d === 0 ? 'Due today' : `${-d}d overdue`;
+    return [{ id: `k${t.id}@${step}`, task: t.id, at: new Date(Math.max(day, Date.parse(t.at) || 0)).toISOString(), cls: d < 0 ? 'fail' : 'task',
+      ref: 'My task', title: t.text, line: `<b>${what}</b> · ${dmy(t.due)}`, plain: `My task: ${what.toLowerCase()}`, body: '' }];
+  });
   const seen = () => +store.get('inboxSeen') || 0;
   const isNew = (it, mark) => Date.parse(it.at) > mark;
 
@@ -2312,14 +2345,17 @@ const inbox = (() => {
     bell.setAttribute('aria-label', unread ? `Inbox, ${unread} new` : 'Inbox');
     if (panel.hidden) return;
     const todos = list.filter((it) => it.todo).length;
-    $('ibSub').textContent = list.length ? `${todos} To-Do${todos === 1 ? '' : 's'} pending${events.length ? ` · ${events.length} status update${events.length === 1 ? '' : 's'}` : ''}` : '';
+    const due = list.filter((it) => it.task).length;
+    $('ibSub').textContent = list.length ? `${todos} To-Do${todos === 1 ? '' : 's'} pending${events.length ? ` · ${events.length} status update${events.length === 1 ? '' : 's'}` : ''}` +
+      `${due ? ` · ${due} task${due === 1 ? '' : 's'} due` : ''}` : '';
     $('ibAll').hidden = !(data?.canWrite && todos);
     $('ibGitlab').href = `${data?.gitlab ?? ''}/dashboard/todos`;
     const row = (it) => `<div class="ib-item${isNew(it, mark) ? ' new' : ''}" tabindex="0" data-id="${esc(it.id)}">` +
-      `<span class="ib-ic ${it.cls}">${IC[it.cls]}</span><span class="ib-line">${it.line}</span><span class="ib-when" title="${esc(new Date(it.at).toLocaleString())}">${ago(it.at)}</span>` +
+      `<span class="ib-ic ${it.cls}">${IC[it.cls]}</span><span class="ib-line">${it.line}</span><span class="ib-when" title="${esc(new Date(it.at).toLocaleString('en-GB'))}">${ago(it.at)}</span>` +
       `<span class="ib-title"><code>${esc(it.ref.split('/').pop())}</code>${esc(it.title)}</span>` +
       (it.body ? `<span class="ib-body">${esc(it.body)}</span>` : '') +
-      (it.todo ? (data?.canWrite ? `<span class="ib-x"><button type="button" data-done title="Mark done here and in GitLab">✓ Done</button></span>` : '')
+      (it.task ? '<span class="ib-x"><button type="button" data-done title="Mark the task done">✓ Done</button></span>' : '') +
+      (it.task ? '' : it.todo ? (data?.canWrite ? `<span class="ib-x"><button type="button" data-done title="Mark done here and in GitLab">✓ Done</button></span>` : '')
         : `<span class="ib-x"><button type="button" data-done title="Remove from the inbox">Dismiss</button></span>`) + '</div>';
     const fresh = list.filter((it) => isNew(it, mark)), older = list.filter((it) => !isNew(it, mark));
     const html = !list.length ? '<div class="ib-empty"><b>All caught up</b>No pending To-Dos. You\'ll see it here when someone assigns you, @mentions you or asks for a review.</div>'
@@ -2342,12 +2378,20 @@ const inbox = (() => {
   }
 
   function openItem(it, newTab = false) {
+    if (it.task) { // to the task on My work
+      close();
+      if (pageOf() !== 'issues') { history.pushState(null, '', '/issues'); showPage(); }
+      const row = document.querySelector(`.task[data-id="${CSS.escape(it.task)}"]`);
+      row?.scrollIntoView({ block: 'center' });
+      return row?.querySelector('.tt-in').focus({ preventScroll: true });
+    }
     const issue = it.key && data?.issues?.find((i) => i.key === it.key);
     close();
     if (issue && !newTab) drawer.openIssue(it.key);
     else window.open(it.url, '_blank');
   }
   async function markDone(it) {
+    if (it.task) { tasks.finish(it.task); return draw(); }
     if (!it.todo) { events = events.filter((e) => e.id !== it.id); saveEvents(); return draw(); }
     done.add(it.todo);
     draw();
@@ -2424,6 +2468,7 @@ const inbox = (() => {
       draw();
     },
     own: (key) => own.add(key),
+    refresh() { if (seeded) alertNew(items()); draw(); }, // before the first update, alerting would mark every To-Do as new
   };
 })();
 
