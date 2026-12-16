@@ -331,7 +331,7 @@ async function openIssues(get) {
     if (!s) return []; // e.g. a pin left over from a source since removed
     const mine = s.myLabels.map((l) => l.toLowerCase());
     return [{
-      key, src: s.key, iid: i.iid, ref, title: i.title, web_url: i.web_url, updated_at: i.updated_at,
+      key, src: s.key, iid: i.iid, ref, title: i.title, web_url: i.web_url, updated_at: i.updated_at, created_at: i.created_at,
       labels: i.labels.map((l) => ({ name: l.name, color: l.color, text: l.text_color })),
       assignees: i.assignees.map((a) => a.name), unassigned: !i.assignees.length,
       milestone: i.milestone?.title ?? null, msDue: i.milestone?.due_date ?? null, due: i.due_date ?? null,
@@ -403,21 +403,38 @@ async function gql(tok, query, variables) {
   return j.data;
 }
 
-// What the issue drawer shows: the last 50 comments (people only, oldest first, as GitLab's HTML — the page sanitises
-// it again before showing it) and freshly fetched linked MRs.
+// What the issue drawer shows: the last 50 threads (a lone comment is a thread of one; replies stay under the comment
+// they answer, as in GitLab), people's comments only, oldest first, as GitLab's HTML — the page sanitises it again
+// before showing it — and freshly fetched linked MRs. A thread's id is the hex the REST reply endpoint takes.
 async function issueDetail(tok, key) {
   const [pid, iid] = key.split(':');
   const [d, mrs] = await Promise.all([
     gql(tok, `query($p: [ID!], $i: String!) { projects(ids: $p) { nodes { issue(iid: $i) {
-      notes(last: 50) { nodes { id system bodyHtml createdAt author { name } } } } } } }`,
+      discussions(last: 50) { nodes { id notes { nodes { id system bodyHtml createdAt author { name } } } } } } } } }`,
       { p: [`gid://gitlab/Project/${pid}`], i: iid }),
     linkedMrs(gitlab(tok), key, true),
   ]);
-  const notes = d.projects.nodes[0]?.issue?.notes.nodes ?? [];
+  const threads = d.projects.nodes[0]?.issue?.discussions.nodes ?? [];
   return {
     mrs,
-    notes: notes.filter((n) => !n.system).map((n) => ({ id: n.id, author: n.author?.name ?? '', html: n.bodyHtml, created_at: n.createdAt })),
+    threads: threads.map((t) => ({
+      id: t.id.split('/').pop(),
+      notes: t.notes.nodes.filter((n) => !n.system).map((n) => ({ id: n.id, author: n.author?.name ?? '', html: n.bodyHtml, created_at: n.createdAt })),
+    })).filter((t) => t.notes.length),
   };
+}
+
+// An issue's label history, for "sort by when it entered this status": GitLab keeps it only per issue, so the page asks
+// for it only for the status groups sorted that way. Any label change bumps updated_at, so that is the cache key.
+const labelCache = new Map(); // key -> { u, events: [{ label, add, at }] }
+async function labelEvents(get, key, u) {
+  const hit = labelCache.get(key);
+  if (hit && hit.u === u) return hit.events;
+  const [pid, iid] = key.split(':');
+  const events = (await get(`/projects/${pid}/issues/${iid}/resource_label_events?per_page=100`))
+    .filter((e) => e.label).map((e) => ({ label: e.label.name, add: e.action === 'add', at: e.created_at }));
+  labelCache.set(key, { u, events }); // ponytail: unbounded, one small entry per issue looked at; fine for one user
+  return events;
 }
 
 // The CI runners the configured groups/projects can use — shared runners serve the whole GitLab, so this is the company
@@ -771,6 +788,12 @@ function resetData({ token: tokenChanged = false } = {}) {
 // Only jobs a runner picked up count, and allow_failure jobs don't. A runner's own job list is admin-only, so jobs from
 // repos outside the board are not seen — same limit as "what is it running".
 const FAIL_FILE = path.join(path.dirname(CONFIG_FILE), 'failures.json');
+const TODO_FILE = path.join(path.dirname(CONFIG_FILE), 'todos.json');
+const readTodos = () => { try { return JSON.parse(fs.readFileSync(TODO_FILE, 'utf8')); } catch { return []; } }; // none yet
+function writeTodos(list) {
+  fs.mkdirSync(path.dirname(TODO_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(TODO_FILE, JSON.stringify(list, null, 1), { mode: 0o600 }); // sync: two quick edits can't interleave
+}
 const FAIL_KEEP = 7 * 86400000;
 let failures = new Map(); // job id -> failure
 let failDirty = false;
@@ -1113,6 +1136,30 @@ const routes = {
     if (!/^\d+:\d+$/.test(key) || !tok) return send(res, 400, { error: 'Not an issue key.' });
     try { send(res, 200, await issueDetail(tok, key)); } catch (e) { send(res, 502, { error: e.message }); }
   },
+  'GET /api/issue/label-events': async (req, res) => {
+    const u = new URL(req.url, 'http://x').searchParams, key = u.get('key') ?? '', tok = token().value;
+    if (!/^\d+:\d+$/.test(key) || !tok) return send(res, 400, { error: 'Not an issue key.' });
+    try { send(res, 200, { events: await labelEvents(gitlab(tok), key, u.get('u') ?? '') }); } catch (e) { send(res, 502, { error: e.message }); }
+  },
+  // Your own to-dos (work that came by chat, not as an issue). Local only, in a file next to the config; never sent to
+  // GitLab and kept when the token or sources change. One item per write: { todo } adds or replaces it, { remove: id } drops it.
+  'GET /api/todos': async (req, res) => send(res, 200, { todos: readTodos() }),
+  'PUT /api/todos': async (req, res, body) => {
+    const t = body.todo, list = readTodos();
+    if (body.remove != null) {
+      writeTodos(list.filter((x) => x.id !== String(body.remove)));
+      return send(res, 200, { ok: true });
+    }
+    const ok = t && typeof t.id === 'string' && /^[\w-]{1,40}$/.test(t.id) && typeof t.text === 'string' && t.text.trim() && t.text.length <= 1000 &&
+      (t.due == null || /^\d{4}-\d{2}-\d{2}$/.test(t.due)) && (t.done == null || !Number.isNaN(Date.parse(t.done)));
+    if (!ok) return send(res, 400, { error: 'Write the to-do first (up to 1,000 characters).' });
+    const item = { id: t.id, text: t.text.trim(), due: t.due ?? null, done: t.done ?? null, at: list.find((x) => x.id === t.id)?.at ?? new Date().toISOString() };
+    const at = list.findIndex((x) => x.id === t.id);
+    if (at < 0 && list.length >= 1000) return send(res, 400, { error: 'Over 1,000 to-dos: delete some done ones first.' });
+    at < 0 ? list.push(item) : (list[at] = item);
+    writeTodos(list);
+    send(res, 200, { ok: true, todo: item });
+  },
   'PUT /api/issue/labels': async (req, res, body) => {
     const key = String(body.key ?? '');
     const names = (v) => (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean);
@@ -1129,11 +1176,24 @@ const routes = {
   'POST /api/issue/note': async (req, res, body) => {
     const key = String(body.key ?? ''), text = String(body.body ?? '').trim();
     if (!/^\d+:\d+$/.test(key) || !text || text.length > 10000) return send(res, 400, { error: 'Write a comment first (up to 10,000 characters).' });
+    const thread = body.discussion == null ? '' : String(body.discussion);
+    if (thread && !/^[0-9a-f]{40}$/.test(thread)) return send(res, 400, { error: 'Not a comment thread.' });
     const [pid, iid] = key.split(':');
     try {
-      const n = await gitlab(token().value)(`/projects/${pid}/issues/${iid}/notes`, { method: 'POST', body: { body: text } });
+      // A reply goes into the thread; GitLab turns a lone comment into a thread on its first reply.
+      const n = await gitlab(token().value)(`/projects/${pid}/issues/${iid}/${thread ? `discussions/${thread}/notes` : 'notes'}`, { method: 'POST', body: { body: text } });
       resetData(); // the next refresh waits for GitLab's own answer instead of showing the old snapshot
       send(res, 200, { ok: true, id: n.id }); // the page reloads the comments to get GitLab's rendered HTML
+    } catch (e) { send(res, 502, { error: e.message }); }
+  },
+  // The comment box's Preview: GitLab renders the markdown itself (with the issue's project for #refs and @mentions), so
+  // it looks exactly like the posted comment. The page sanitises the HTML like any comment.
+  'POST /api/markdown': async (req, res, body) => {
+    const text = String(body.text ?? ''), project = String(body.project ?? '');
+    if (text.length > 10000 || !/^[\w.-]+(\/[\w.-]+)+$/.test(project)) return send(res, 400, { error: 'Nothing to preview.' });
+    try {
+      const r = await gitlab(token().value)('/markdown', { method: 'POST', body: { text, gfm: true, project } });
+      send(res, 200, { html: r.html });
     } catch (e) { send(res, 502, { error: e.message }); }
   },
   // Inbox: mark one To-Do (or all of them) done in GitLab — needs the api scope. The page hides the item at once; the

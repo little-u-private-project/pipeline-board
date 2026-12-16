@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pipeline Board</title>
+<title>Workbench</title>
 <!-- App icon (also the app window's taskbar icon): a pipeline of three stages, two passed and one running. -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151922'/%3E%3Cpath d='M6 16h20' stroke='%236b7385' stroke-width='2'/%3E%3Ccircle cx='6' cy='16' r='3.6' fill='%2322c55e'/%3E%3Ccircle cx='16' cy='16' r='3.6' fill='%2322c55e'/%3E%3Ccircle cx='26' cy='16' r='3.6' fill='%2360a5fa'/%3E%3C/svg%3E">
 <!--
@@ -286,6 +286,18 @@
   .notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } /* wide code blocks scroll inside, not the drawer */
   .i-note { display: grid; gap: 6px; margin-top: 8px; }
   .i-note textarea { min-height: 70px; resize: vertical; }
+  /* A GitLab thread: the first comment, its replies indented under it, then Reply */
+  .thread { display: grid; gap: 6px; }
+  .cmt-replies { display: grid; gap: 6px; margin-left: 14px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+  .thread > .btn.sm { justify-self: start; margin-left: 24px; }
+  .cmt-head { display: flex; align-items: center; gap: 8px; } .cmt-head .grp-sort { margin-left: auto; font-weight: 400; }
+  .md-bar { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+  .md-bar button { border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: 12px;
+                   min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px; cursor: pointer; }
+  .md-bar button:hover { background: var(--hover); color: var(--text); }
+  .md-bar button[aria-pressed="true"] { border-color: var(--line-strong); color: var(--text); }
+  .md-bar .md-prev { margin-left: auto; }
+  .md-preview { min-height: 70px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; }
   .suggest { position: relative; z-index: 1; border: 1px solid var(--running); color: var(--running); background: transparent; border-radius: 999px;
              font: inherit; font-size: 11px; font-weight: 600; padding: 0 8px; line-height: 18px; cursor: pointer; white-space: nowrap; }
   .suggest:hover { background: var(--running); color: #fff; }
@@ -402,6 +414,23 @@
   @media (hover: none) { .pin { opacity: 1; } }
   /* Linear-style list: one tight row per issue, grouped under status headers; status chips double as filters. */
   .iss-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  /* My tasks: your own to-dos kept on this machine */
+  .task-panel { margin-bottom: 18px; }
+  .task-add { display: flex; gap: 8px; align-items: center; padding: 8px; }
+  .task-add #taskText { flex: 1; min-width: 0; }
+  .task-add input, .task input[type="date"] { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 8px; }
+  .task { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 26px; gap: 8px; align-items: center; padding: 4px 8px 4px 12px; border-top: 1px solid var(--line); }
+  .task .tt-in { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; }
+  .task .tt-in:hover, .task .tt-in:focus { border-color: var(--line-strong); background: var(--panel-2); }
+  .task input[type="date"] { padding: 2px 6px; font-size: 12px; color: var(--muted); }
+  .task.soon input[type="date"] { color: var(--pending); font-weight: 600; }
+  .task.late input[type="date"] { color: var(--failed); font-weight: 600; }
+  .task.done .tt-in { color: var(--faint); text-decoration: line-through; }
+  .task .del { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 16px; border-radius: 6px; }
+  .task .del:hover { color: var(--failed); background: var(--hover); }
+  .task-done { display: block; width: 100%; padding: 6px 12px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted);
+               font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .task-done:hover { color: var(--text); }
   .iss-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
   .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
   .seg label { position: relative; padding: 4px 12px; border-radius: 6px; color: var(--muted); cursor: pointer; user-select: none;
@@ -418,9 +447,11 @@
   .st-chip b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
   .st-chip.clear { border-style: dashed; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--idle); }
-  .iss-grp { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px;
-             border: 0; border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600;
-             text-align: left; cursor: pointer; }
+  .iss-grp-row { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding-right: 10px;
+                 border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .iss-grp { flex: 1; display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+             border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .grp-sort { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
   .iss-grp .count { font-weight: 500; }
   .iss-grp.collapsed .chev { transform: rotate(-90deg); }
   .iss .due { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -629,7 +660,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Pipeline Board</h1>
+    <h1>Workbench</h1>
     <nav class="tabs" aria-label="Pages">
       <a href="/" data-page="pipelines">Pipelines</a>
       <a href="/issues" data-page="issues">My work <span id="tabIss"></span></a>
@@ -730,6 +761,15 @@
   </section>
 
   <section class="p-iss">
+    <h2>My tasks <span class="count" id="ntask">0</span></h2>
+    <div class="iss-panel task-panel">
+      <form class="task-add" id="taskAdd">
+        <input id="taskText" maxlength="1000" placeholder="Add a task that isn't an issue, e.g. what someone asked on LINE…" aria-label="New task">
+        <input type="date" id="taskDue" aria-label="Due date (optional)" title="Due date (optional)">
+        <button class="btn primary sm">Add</button>
+      </form>
+      <div id="tasks"></div>
+    </div>
     <h2>Open issues <span class="count" id="niss">0</span></h2>
     <div class="iss-panel">
       <div class="src-bar">
@@ -881,7 +921,7 @@
     </div>
 
     <div class="s-section s-foot">
-      <span class="s-help" style="margin:0">Pipeline Board keeps running in the background while it is open.</span>
+      <span class="s-help" style="margin:0">Workbench keeps running in the background while it is open.</span>
       <button type="button" class="btn danger" id="sQuit">Quit app</button>
     </div>
   </form>
@@ -965,7 +1005,7 @@
 <!-- How to use: a static guide; the badges are the page's own classes, so they look exactly like the real ones. -->
 <dialog id="help" aria-labelledby="hTitle" onclick="if (event.target === this) this.close()">
   <form method="dialog">
-    <div class="s-head"><h3 id="hTitle">วิธีใช้ Pipeline Board</h3><button class="x" aria-label="Close">×</button></div>
+    <div class="s-head"><h3 id="hTitle">วิธีใช้ Workbench</h3><button class="x" aria-label="Close">×</button></div>
     <h4>หน้า Pipelines</h4>
     <ul>
       <li><b>แท็บ</b> = group / project ใน Settings → Repositories แต่ละแท็บมีคอลัมน์ของตัวเอง · กด ⚙ ข้างแท็บเพื่อตั้ง env columns (มี prefix ที่ repo ใช้จริงให้กดเลือก) · เลขแดงบนแท็บ = ช่องที่ failed</li>
@@ -978,8 +1018,9 @@
     <h4>หน้า My work</h4>
     <ul>
       <li>แท็บ <b>Mine</b> = assign ให้เรา / ติด label ของเรา / มีคน @mention / เราปักหมุดเอง (📌) · <b>No owner</b> = ยังไม่มีเจ้าของ · <b>Everyone</b> = ทั้งหมด</li>
-      <li>จัดกลุ่มตาม label สถานะ (ตั้งได้ที่ ⚙ ข้างแท็บโปรเจค) · กดชิปสถานะด้านบนเพื่อกรอง</li>
-      <li><b>คลิก issue</b> = เปิดแผงด้านขวา: comment, MR ที่ผูกไว้, สถานะ, label · <b>Ctrl+คลิก</b> = เปิดใน GitLab</li>
+      <li><b>My tasks</b> (บนสุด) = งานที่เราเพิ่มเอง ไม่ต้องมี issue · ใส่ due หรือไม่ใส่ก็ได้ · แก้ในแถวได้เลย ติ๊กเมื่อเสร็จ · เก็บในเครื่องนี้ ไม่ขึ้น GitLab</li>
+      <li>จัดกลุ่มตาม label สถานะ (ตั้งได้ที่ ⚙ ข้างแท็บโปรเจค) · กดชิปสถานะด้านบนเพื่อกรอง · dropdown ขวาของหัวกลุ่ม = เรียงกลุ่มนั้นตาม due date / เลข issue / เวลาที่เข้าสถานะนี้ / เวลาอัปเดต</li>
+      <li><b>คลิก issue</b> = เปิดแผงด้านขวา: comment (เป็น thread, เลือก Oldest / Newest first ได้), MR ที่ผูกไว้, สถานะ, label · <b>Ctrl+คลิก</b> = เปิดใน GitLab</li>
       <li><span class="dev on">on DEV</span> = MR ของ issue นี้อยู่บน DEV ตอนนี้ · <span class="dev gone">was on DEV</span> = เคยขึ้น แต่โดน branch อื่น deploy ทับแล้ว</li>
       <li><span class="suggest">→ Done Dev</span> = งานขึ้น DEV แล้วแต่สถานะยังไม่ถึง กดเพื่อย้ายสถานะได้เลย</li>
     </ul>
@@ -1012,7 +1053,7 @@
     <h4>แก้ issue จากในแอป</h4>
     <ul>
       <li>ใช้ได้เมื่อ token มีสิทธิ์ <code>api</code> (ถ้ามีแค่ <code>read_api</code> ปุ่มพวกนี้จะซ่อน)</li>
-      <li>เปลี่ยนสถานะจาก dropdown · ลบ label ด้วย × · เพิ่ม label พิมพ์ในช่อง <b>+ label</b> แล้วกด Enter · comment แล้วกด Ctrl+Enter</li>
+      <li>เปลี่ยนสถานะจาก dropdown · ลบ label ด้วย × · เพิ่ม label พิมพ์ในช่อง <b>+ label</b> แล้วกด Enter · comment แล้วกด Ctrl+Enter · <b>↩ Reply</b> ตอบใน thread · เขียน markdown ได้ (ปุ่ม B / code / code block / list) กด <b>Preview</b> ดูก่อนส่ง</li>
       <li>ทุกอย่างเขียนลง GitLab จริงทันทีในชื่อของเรา เหมือนกดใน GitLab เอง</li>
     </ul>
     <h4>ทั่วไป</h4>
@@ -1070,7 +1111,7 @@ const onPage = []; // modules that react to a page switch (the wiki reads its UR
 function showPage() {
   document.body.dataset.page = pageOf();
   document.querySelectorAll('header .tabs a').forEach((a) => (a.dataset.page === pageOf() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = `${({ issues: 'My work · ', runners: 'Runners · ', wiki: 'Wiki · ' })[pageOf()] ?? ''}Pipeline Board`;
+  document.title = `${({ issues: 'My work · ', runners: 'Runners · ', wiki: 'Wiki · ' })[pageOf()] ?? ''}Workbench`;
   onPage.forEach((f) => f(pageOf()));
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
@@ -1444,6 +1485,34 @@ $('flList').addEventListener('click', (e) => { if (e.target.closest('.fl-more'))
    are filters (several can be on), group headers fold, and both are remembered per browser. Hidden when no source is set. */
 const storedSet = (k) => new Set((() => { try { return JSON.parse(store.get(k) || '[]'); } catch { return []; } })());
 const issFilter = storedSet('issFilter'), issCollapsed = storedSet('issCollapsed');
+// How each status group is sorted, per project tab: "<source key>|<status>" -> one of SORTS. Due date is the default.
+const SORTS = { due: 'Due date', 'iid-desc': 'Issue # ↓', 'iid-asc': 'Issue # ↑', 'in-desc': 'In status: newest', 'in-asc': 'In status: oldest',
+  'upd-desc': 'Updated: newest', 'upd-asc': 'Updated: oldest' };
+const issSort = (() => { try { return JSON.parse(store.get('issSort')) ?? {}; } catch { return {}; } })();
+// When an issue entered its status label: GitLab keeps that only in each issue's label history, so it is fetched only
+// for groups sorted by it (4 at a time), cached by updated_at. No add event (label set before history) = created_at.
+const labelHist = new Map(), labelWant = new Set(); // key -> { u, events }; keys being fetched
+function enteredAt(i, status) {
+  const h = labelHist.get(i.key);
+  if (!h || h.u !== i.updated_at) return null;
+  const adds = h.events.filter((e) => e.add && e.label.toLowerCase() === status.toLowerCase());
+  return adds.length ? adds[adds.length - 1].at : i.created_at;
+}
+async function loadLabelHist(issues) {
+  const todo = issues.filter((i) => labelHist.get(i.key)?.u !== i.updated_at && !labelWant.has(i.key));
+  if (!todo.length) return;
+  todo.forEach((i) => labelWant.add(i.key));
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, todo.length) }, async () => {
+    while (next < todo.length) {
+      const i = todo[next++];
+      const r = await getJson(`/api/issue/label-events?key=${encodeURIComponent(i.key)}&u=${encodeURIComponent(i.updated_at)}`).catch(() => ({ events: [] }));
+      labelHist.set(i.key, { u: i.updated_at, events: r.events });
+      labelWant.delete(i.key);
+    }
+  }));
+  if (data) renderIssues(data.issues);
+}
 const issView = () => document.querySelector('input[name=issView]:checked').value;
 const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c ?? '') ? c : null);
 const lbl = (l, extra = '') => `<span class="lbl"${hex(l.color) ? ` style="background:${l.color};color:${hex(l.text) ?? '#fff'}"` : ''}>${esc(l.name)}${extra}</span>`;
@@ -1583,8 +1652,20 @@ function renderIssues(all) {
   const base = viewed.filter((i) => !$('issMs').value || msOf(i) === $('issMs').value);
 
   const groups = (statuses.length ? [...statuses.map((name, k) => ({ k, name })), { k: -1, name: 'No status' }] : [{ k: -1, name: null }])
-    .map((g) => ({ ...g, items: base.filter((i) => statusOf(i) === g.k).sort(byDue), dot: colour.get(g.name?.toLowerCase()) }))
+    .map((g) => {
+      const sort = (g.k >= 0 || !issSort[`${src.key}|${g.name}`]?.startsWith('in-')) && issSort[`${src.key}|${g.name}`] || 'due';
+      const items = base.filter((i) => statusOf(i) === g.k);
+      const at = sort.startsWith('in-') ? new Map(items.map((i) => [i.key, enteredAt(i, g.name)])) : null;
+      const dir = sort.endsWith('-asc') ? 1 : -1;
+      const by = sort === 'due' ? byDue
+        : sort.startsWith('iid') ? (a, b) => dir * (a.iid - b.iid)
+          : sort.startsWith('upd') ? (a, b) => dir * a.updated_at.localeCompare(b.updated_at)
+            : (a, b) => (!at.get(a.key) - !at.get(b.key)) || dir * (at.get(a.key) ?? '').localeCompare(at.get(b.key) ?? '') || byDue(a, b);
+      return { ...g, sort, at, items: items.sort(by), dot: colour.get(g.name?.toLowerCase()) };
+    })
     .filter((g) => g.items.length);
+  const needHist = groups.filter((g) => g.at && !issCollapsed.has(g.name)).flatMap((g) => g.items);
+  if (needHist.length) loadLabelHist(needHist);
   const picked = groups.filter((g) => issFilter.has(g.name));
   const shown = picked.length ? picked : groups;
   const dot = (g) => `<span class="dot"${g.dot ? ` style="background:${g.dot}"` : ''}></span>`;
@@ -1594,8 +1675,8 @@ function renderIssues(all) {
     `<button type="button" class="st-chip" data-g="${esc(g.name)}" aria-pressed="${issFilter.has(g.name)}">${dot(g)}${esc(g.name)} <b>${g.items.length}</b></button>`).join('') +
     (picked.length ? '<button type="button" class="st-chip clear" data-clear="1">Show all</button>' : '') : '');
   // The title link stretches over the whole row (CSS), so the pin button can sit inside without nesting it in a link.
-  const row = (i) => {
-    const pinned = i.why.includes('pinned');
+  const row = (i, g) => {
+    const pinned = i.why.includes('pinned'), since = g.at?.get(i.key);
     const next = suggestion(i, src);
     return `<div class="iss"><span class="iid">#${esc(i.iid)}</span><span class="t">` +
       `<a class="tt" href="${esc(i.web_url)}" target="_blank" data-key="${esc(i.key)}" title="${esc(i.ref)} · ${esc(i.title)} (Ctrl+click opens GitLab)">${esc(i.title)}</a>` +
@@ -1604,15 +1685,18 @@ function renderIssues(all) {
       (next ? `<button type="button" class="suggest" data-key="${esc(i.key)}" data-to="${esc(next)}" title="A linked MR is on DEV — move this issue to ${esc(next)}">→ ${esc(next)}</button>` : '') +
       `<span class="lbls">${i.labels.filter((l) => !lower.includes(l.name.toLowerCase())).map((l) => lbl(l)).join('')}</span></span>` +
       `${dueHtml(i.due, isDone(i))}<span class="ms">${i.milestone ? `⚑ ${esc(i.milestone)}` : ''}</span><span class="who">${i.assignees.slice(0, 3).map(avatar).join('')}</span>` +
-      `<span class="when">${ago(i.updated_at).replace(' ago', '')}</span>` +
+      (g.at ? `<span class="when" title="In ${esc(g.name)} since ${since ? esc(new Date(since).toLocaleString()) : '… (loading)'}">${since ? ago(since).replace(' ago', '') : '…'}</span>`
+        : `<span class="when" title="Updated">${ago(i.updated_at).replace(' ago', '')}</span>`) +
       `<button type="button" class="pin${pinned ? ' on' : ''}" data-key="${esc(i.key)}" aria-pressed="${pinned}" title="${pinned ? 'Unpin' : 'Pin to Mine'}" aria-label="${pinned ? 'Unpin' : 'Pin'} #${esc(i.iid)}">` +
       `<svg width="14" height="14" viewBox="0 0 24 24" fill="${pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${pinPath}"/></svg></button></div>`;
   };
   setHtml('issues', shown.length
     ? `<div class="issues">${shown.map((g) => (g.name === null ? '' :
-        `<button type="button" class="iss-grp${issCollapsed.has(g.name) ? ' collapsed' : ''}" data-g="${esc(g.name)}" aria-expanded="${!issCollapsed.has(g.name)}">` +
-        `<span class="chev">▾</span>${dot(g)}${esc(g.name)} <span class="count">${g.items.length}</span></button>`) +
-        (issCollapsed.has(g.name) ? '' : g.items.map(row).join(''))).join('')}</div>`
+        `<div class="iss-grp-row"><button type="button" class="iss-grp${issCollapsed.has(g.name) ? ' collapsed' : ''}" data-g="${esc(g.name)}" aria-expanded="${!issCollapsed.has(g.name)}">` +
+        `<span class="chev">▾</span>${dot(g)}${esc(g.name)} <span class="count">${g.items.length}</span></button>` +
+        `<select class="grp-sort" data-g="${esc(g.name)}" aria-label="Sort ${esc(g.name)} by" title="Sort ${esc(g.name)} by">${Object.entries(SORTS)
+          .filter(([v]) => g.k >= 0 || !v.startsWith('in-')).map(([v, t]) => `<option value="${v}"${v === g.sort ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`) +
+        (issCollapsed.has(g.name) ? '' : g.items.map((i) => row(i, g)).join(''))).join('')}</div>`
     : `<div class="iss-empty">${q || $('issMs').value ? 'No issue matches the filter.' : view.empty}</div>`);
 }
 const toggleIn = (set, key, k) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, JSON.stringify([...set])); if (data) renderIssues(data.issues); };
@@ -1620,6 +1704,12 @@ $('issChips').addEventListener('click', (e) => {
   const b = e.target.closest('.st-chip');
   if (!b) return;
   if (b.dataset.clear) { issFilter.clear(); store.set('issFilter', '[]'); if (data) renderIssues(data.issues); } else toggleIn(issFilter, 'issFilter', b.dataset.g);
+});
+$('issues').addEventListener('change', (e) => {
+  if (!e.target.matches('.grp-sort')) return;
+  issSort[`${activeSrc().key}|${e.target.dataset.g}`] = e.target.value;
+  store.set('issSort', JSON.stringify(issSort));
+  renderIssues(data.issues);
 });
 $('issues').addEventListener('click', async (e) => {
   const g = e.target.closest('.iss-grp');
@@ -1798,11 +1888,68 @@ $('board').addEventListener('click', (e) => {
   if (b) navigator.clipboard.writeText(b.dataset.copy).then(() => toast(`Copied ${b.dataset.copy}`, 'good', 2500), () => toast('Could not copy', 'bad'));
 });
 
+/* ---------- My tasks: your own to-dos (work that came by chat, not as an issue) ---------- */
+// Kept in ~/.pipeline-board/todos.json by the server, never in GitLab. Open ones by due date (undated last), then oldest
+// first; done ones fold away under "Done". Each edit saves that one task.
+// ponytail: plain text only (no links, no issue link, no per-project tab); add those when the list outgrows that.
+const tasks = (() => {
+  let list = [], showDone = false;
+  const save = (t) => jsonApi('PUT', '/api/todos', { todo: t }).then((r) => { if (!r.ok) toast(r.error, 'bad', 6000); });
+  const row = (t) => {
+    const d = t.due && !t.done ? daysTo(t.due) : null;
+    return `<div class="task${t.done ? ' done' : d != null && d < 0 ? ' late' : d != null && d <= 2 ? ' soon' : ''}" data-id="${esc(t.id)}">` +
+      `<input type="checkbox" data-f="done"${t.done ? ' checked' : ''} aria-label="Done">` +
+      `<input class="tt-in" data-f="text" value="${esc(t.text)}" maxlength="1000" aria-label="Task" title="${esc(t.text)}">` +
+      `<input type="date" data-f="due" value="${esc(t.due ?? '')}" aria-label="Due date"${d != null && d < 0 ? ` title="${-d}d overdue"` : ''}>` +
+      `<button type="button" class="del" data-del title="Delete" aria-label="Delete task">×</button></div>`;
+  };
+  function render() {
+    const open = list.filter((t) => !t.done).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.at.localeCompare(b.at));
+    const done = list.filter((t) => t.done).sort((a, b) => b.done.localeCompare(a.done));
+    $('ntask').textContent = open.length;
+    $('tasks').innerHTML = open.map(row).join('') +
+      (done.length ? `<button type="button" class="task-done" data-toggle>${showDone ? '▾' : '▸'} Done (${done.length})</button>${showDone ? done.map(row).join('') : ''}` : '');
+  }
+  const byId = (el) => list.find((t) => t.id === el.closest('.task')?.dataset.id);
+  $('taskAdd').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('taskText').value.trim();
+    if (!text) return;
+    const t = { id: crypto.randomUUID(), text, due: $('taskDue').value || null, done: null, at: new Date().toISOString() };
+    list.push(t);
+    $('taskText').value = $('taskDue').value = '';
+    render();
+    save(t);
+  });
+  $('tasks').addEventListener('change', (e) => {
+    const t = byId(e.target), f = e.target.dataset.f;
+    if (!t || !f) return;
+    if (f === 'text') { if (!e.target.value.trim()) { e.target.value = t.text; return; } t.text = e.target.value.trim(); }
+    if (f === 'due') t.due = e.target.value || null;
+    if (f === 'done') t.done = e.target.checked ? new Date().toISOString() : null;
+    render();
+    save(t);
+  });
+  $('tasks').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.f === 'text') e.target.blur(); });
+  $('tasks').addEventListener('click', (e) => {
+    if (e.target.closest('[data-toggle]')) { showDone = !showDone; return render(); }
+    if (!e.target.closest('[data-del]')) return;
+    const t = byId(e.target);
+    if (!t || !t.done && !confirm(`Delete "${t.text}"? It is not done yet.`)) return;
+    list = list.filter((x) => x !== t);
+    render();
+    jsonApi('PUT', '/api/todos', { remove: t.id }).then((r) => { if (!r.ok) toast(r.error, 'bad', 6000); });
+  });
+  fetch('/api/todos').then((r) => r.json()).then((r) => { list = r.todos ?? []; render(); }).catch(() => {});
+  return { render };
+})();
+
 /* ---------- Drawer: click (or Enter) on a cell pins its details ---------- */
 const drawer = (() => {
   let key = null;
   let mrRepo = null; // set instead of key when the drawer lists a repo's open MRs
   let issueKey = null, detail = null; // set instead of key when the drawer shows an issue; detail = its comments + MRs
+  let replyTo = null, replyDraft = ''; // the comment thread whose reply box is open, and what is written in it
   // Vault notes of the open issue: { key, total, done, found: vault id -> notes }. Searched only after the drawer stays on
   // one issue for 500 ms (flicking through issues fires nothing), the tab's own vault first, 4 vaults at a time.
   let vn = null, vnTimer = null;
@@ -1850,6 +1997,8 @@ const drawer = (() => {
     if (!i) return;
     const src = data.issueSources.find((s) => s.key === i.src);
     const wf = workflow(src), w = data.canWrite, draft = $('iNote')?.value ?? '';
+    if ($('iReply')) replyDraft = $('iReply').value;
+    const newest = store.get('cmtOrder') === 'newest';
     const k = wf.statusOf(i);
     $('dTitle').textContent = `#${i.iid} ${i.title}`;
     $('dSub').textContent = `${i.ref} · ${i.assignees.join(', ') || 'no assignee'}${i.milestone ? ` · ⚑ ${i.milestone}` : ''}`;
@@ -1872,23 +2021,55 @@ const drawer = (() => {
         `<span class="info">${esc(m.state)} · ${esc(m.source_branch)} → ${esc(m.target_branch)} ${devBadge([m])}</span></a>`).join('') ||
         '<div class="info">No linked merge requests.</div>'}</div>`) +
       `<div id="iVault">${vaultNotesHtml()}</div>` +
-      `<h2>Comments <span class="count">${detail?.notes.length ?? '…'}</span></h2>` +
-      (!detail ? '<div class="info">Loading…</div>' : `<div class="notes">${detail.notes.map((n) =>
-        `<div class="cmt"><div class="info">${esc(n.author)} · ${ago(n.created_at)}</div><div class="md">${safeHtml(n.html)}</div></div>`).join('') ||
-        '<div class="info">No comments yet.</div>'}</div>`) +
-      (w ? `<div class="i-note"><textarea id="iNote" placeholder="Write a comment… (Ctrl+Enter sends)">${esc(draft)}</textarea>` +
-        '<div><button type="button" class="btn primary" id="iSend">Comment</button></div></div>' : '');
+      // Newest first = threads by when they started, newest on top, and the box moves above them (as in GitLab);
+      // replies inside a thread stay oldest first.
+      `<h2 class="cmt-head">Comments <span class="count">${detail ? detail.threads.reduce((a, t) => a + t.notes.length, 0) : '…'}</span>` +
+      `<select id="cmtOrder" class="grp-sort" aria-label="Comment order">${[['oldest', 'Oldest first'], ['newest', 'Newest first']].map(([v, t]) =>
+        `<option value="${v}"${(newest ? 'newest' : 'oldest') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></h2>` +
+      (w && newest ? composer('iNote', draft, 'Comment') : '') +
+      (!detail ? '<div class="info">Loading…</div>' : `<div class="notes">${(newest ? [...detail.threads].reverse() : detail.threads).map((t) => {
+        const [first, ...replies] = t.notes;
+        return `<div class="thread">${cmt(first)}${replies.length ? `<div class="cmt-replies">${replies.map(cmt).join('')}</div>` : ''}` +
+          (!w ? '' : t.id === replyTo ? `<div class="cmt-replies">${composer('iReply', replyDraft, 'Reply')}</div>`
+            : `<button type="button" class="btn sm ghost" data-reply="${esc(t.id)}">↩ Reply</button>`) + '</div>';
+      }).join('') || '<div class="info">No comments yet.</div>'}</div>`) +
+      (w && !newest ? composer('iNote', draft, 'Comment') : '');
+  };
+  const cmt = (n) => `<div class="cmt"><div class="info">${esc(n.author)} · ${ago(n.created_at)}</div><div class="md">${safeHtml(n.html)}</div></div>`;
+  // The comment box, as in GitLab: markdown with a small toolbar and a Preview that GitLab itself renders.
+  // [label, title, before, after, line prefix]
+  const MD = [['B', 'Bold', '**', '**'], ['I', 'Italic', '_', '_'], ['</>', 'Inline code', '`', '`'],
+    ['{ }', 'Code block', '\n```\n', '\n```\n'], ['🔗', 'Link', '[', '](url)'], ['•', 'Bulleted list', '', '', '- '],
+    ['1.', 'Numbered list', '', '', '1. '], ['❝', 'Quote', '', '', '> ']];
+  const composer = (id, text, label) => `<div class="i-note"><div class="md-bar">` +
+    MD.map(([l, t], n) => `<button type="button" data-md="${n}" data-for="${id}" title="${t}" aria-label="${t}">${esc(l)}</button>`).join('') +
+    `<button type="button" class="md-prev" data-prev="${id}" aria-pressed="false">Preview</button></div>` +
+    `<textarea id="${id}" placeholder="${id === 'iReply' ? 'Write a reply…' : 'Write a comment…'} Markdown works (Ctrl+Enter sends)">${esc(text)}</textarea>` +
+    `<div class="md md-preview" hidden></div><div><button type="button" class="btn primary" data-send="${id}">${label}</button>` +
+    (id === 'iReply' ? ' <button type="button" class="btn ghost" data-cancel>Cancel</button>' : '') + '</div></div>';
+  const markdown = (ta, n) => {
+    const [, , before, after, prefix] = MD[n];
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    if (prefix) { // every selected line gets the prefix
+      const from = value.lastIndexOf('\n', a - 1) + 1;
+      ta.setRangeText(value.slice(from, b).split('\n').map((l) => prefix + l).join('\n'), from, b, 'select');
+    } else {
+      ta.setRangeText(before + value.slice(a, b) + after, a, b, 'end');
+      if (a === b) ta.selectionStart = ta.selectionEnd = a + before.length; // nothing selected: the cursor goes inside
+    }
+    ta.focus();
   };
   const loadIssue = async () => {
     const k = issueKey;
     const r = await fetch(`/api/issue?key=${encodeURIComponent(k)}`).then((x) => x.json()).catch(() => ({ error: 'Could not reach the board server.' }));
     if (k !== issueKey) return; // another issue was opened meanwhile
-    if (r.error) { toast(r.error, 'bad', 6000); detail = { notes: [], mrs: null }; } else detail = r;
+    if (r.error) { toast(r.error, 'bad', 6000); detail = { threads: [], mrs: null }; } else detail = r;
     showIssue();
   };
   const current = () => data.issues.find((x) => x.key === issueKey);
   $('dBody').addEventListener('change', (e) => {
     if (e.target.id === 'iStatus' && e.target.value) moveTo(current(), e.target.value);
+    if (e.target.id === 'cmtOrder') { store.set('cmtOrder', e.target.value); showIssue(); }
   });
   $('dBody').addEventListener('click', async (e) => {
     const note = e.target.closest('a.vn');
@@ -1902,19 +2083,42 @@ const drawer = (() => {
     if (rm) return setLabels(current(), [], [rm.dataset.rm]);
     const s = e.target.closest('.suggest');
     if (s && issueKey) return moveTo(current(), s.dataset.to);
-    if (e.target.id !== 'iSend') return;
-    const text = $('iNote').value.trim();
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.reply) { replyTo = b.dataset.reply; replyDraft = ''; showIssue(); return $('iReply')?.focus(); }
+    if (b.hasAttribute('data-cancel')) { replyTo = null; replyDraft = ''; return showIssue(); }
+    if (b.dataset.md) return markdown($(b.dataset.for), Number(b.dataset.md));
+    if (b.dataset.prev) { // Write ⇄ Preview
+      const ta = $(b.dataset.prev), pane = ta.nextElementSibling, on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', on);
+      b.textContent = on ? 'Write' : 'Preview';
+      ta.hidden = on;
+      pane.hidden = !on;
+      b.parentElement.querySelectorAll('[data-md]').forEach((x) => { x.disabled = on; });
+      if (!on) return ta.focus();
+      if (!ta.value.trim()) { pane.innerHTML = '<span class="info">Nothing to preview.</span>'; return; }
+      pane.innerHTML = '<span class="info">Loading preview…</span>';
+      const r = await jsonApi('POST', '/api/markdown', { text: ta.value, project: current()?.ref.split('#')[0] ?? '' });
+      pane.innerHTML = r.ok ? safeHtml(r.html) : `<span class="info">${esc(r.error)}</span>`;
+      return;
+    }
+    if (!b.dataset.send) return;
+    const ta = $(b.dataset.send), text = ta.value.trim(), thread = b.dataset.send === 'iReply' ? replyTo : null;
     if (!text) return;
-    e.target.disabled = true;
-    const r = await jsonApi('POST', '/api/issue/note', { key: issueKey, body: text });
-    e.target.disabled = false;
+    b.disabled = true;
+    const r = await jsonApi('POST', '/api/issue/note', { key: issueKey, body: text, ...(thread && { discussion: thread }) });
+    b.disabled = false;
     if (!r.ok) return toast(r.error, 'bad', 6000);
-    $('iNote').value = '';
-    toast('Comment posted', 'good', 2500);
+    ta.value = '';
+    if (thread) { replyTo = null; replyDraft = ''; }
+    toast(thread ? 'Reply posted' : 'Comment posted', 'good', 2500);
     loadIssue();
   });
   $('dBody').addEventListener('keydown', (e) => {
-    if (e.target.id === 'iNote' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('iSend').click(); }
+    if ((e.target.id === 'iNote' || e.target.id === 'iReply') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      $('dBody').querySelector(`[data-send="${e.target.id}"]`).click();
+    }
     if (e.target.id === 'iAdd' && e.key === 'Enter' && e.target.value.trim()) {
       e.preventDefault();
       const name = e.target.value.trim();
@@ -1968,6 +2172,7 @@ const drawer = (() => {
   const open = (k, repo = null, issue = null) => {
     key = k;
     mrRepo = repo;
+    if (issue !== issueKey) { replyTo = null; replyDraft = ''; }
     issueKey = issue;
     detail = null;
     card.close();
@@ -2610,7 +2815,7 @@ const wiki = (() => {
     cur = { v, p };
     store.set('wikiLast', JSON.stringify({ v: v.name, p }));
     drawTree(v, t);
-    document.title = `${p ? p.split('/').pop().replace(/\.md$/i, '') : vName(v)} · Wiki · Pipeline Board`;
+    document.title = `${p ? p.split('/').pop().replace(/\.md$/i, '') : vName(v)} · Wiki · Workbench`;
     if (!e) return read(crumb(v, t, '') + box(`This note is not in ${vName(v)} any more.`, 'root', 'Open the vault'));
     if (e.t === 'tree') return folder(v, t, p, my);
     if (RASTER.test(p)) return read(crumb(v, t, p) + `<div class="w-md"><img src="/api/wiki/raw?v=${v.id}&p=${encodeURIComponent(p)}" alt="${esc(p)}"></div>`);
@@ -2627,7 +2832,7 @@ const wiki = (() => {
       read(crumb(v, t, p) + chips(meta) + (issBtn ? `<p class="w-head">${issBtn}</p>` : '') + `<div class="w-md">${html}</div>`);
       markIssues();
       const h1 = $('wRead').querySelector('.w-md h1');
-      if (h1) document.title = `${h1.textContent} · Wiki · Pipeline Board`;
+      if (h1) document.title = `${h1.textContent} · Wiki · Workbench`;
       anchors();
       jump(hash);
     } catch (err) { if (my === seq) read(crumb(v, t, p) + box(err.message)); }
@@ -3030,7 +3235,7 @@ const settings = (() => {
   $('wGroup').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveWikiGroup(); } });
   $('wPick').addEventListener('click', () => picker.open());
   $('sQuit').addEventListener('click', async () => {
-    if (!confirm('Quit Pipeline Board? Open the app again to bring it back.')) return;
+    if (!confirm('Quit Workbench? Open the app again to bring it back.')) return;
     await api('POST', '/api/quit', {}).catch(() => {});
     dlg.close();
     clearInterval(timer);
